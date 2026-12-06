@@ -26,3 +26,11 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# Maintainer assembly build output
+/multicolour/build/
+
+# Deliberately published synthetic examples (generated, no private photographs)
+!/samples/multicolour/*.sna
+!/samples/multicolour/*.scr
+!/samples/multicolour/*.png

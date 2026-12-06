@@ -1,0 +1,50 @@
+[
+  {
+    "target": "48k",
+    "frames": 6,
+    "startup_delay_iterations": 0,
+    "pixels_compared": 49152,
+    "mismatches": 0,
+    "snapshot_sha256": "f5fd7037ee8de10c6371ed136708f5be822402165cf46b42e8dd721371a10a9c"
+  },
+  {
+    "target": "48k",
+    "frames": 8,
+    "startup_delay_iterations": 477,
+    "pixels_compared": 49152,
+    "mismatches": 0,
+    "snapshot_sha256": "f5fd7037ee8de10c6371ed136708f5be822402165cf46b42e8dd721371a10a9c"
+  },
+  {
+    "target": "48k",
+    "frames": 60,
+    "startup_delay_iterations": 2700,
+    "pixels_compared": 49152,
+    "mismatches": 0,
+    "snapshot_sha256": "f5fd7037ee8de10c6371ed136708f5be822402165cf46b42e8dd721371a10a9c"
+  },
+  {
+    "target": "128k",
+    "frames": 6,
+    "startup_delay_iterations": 0,
+    "pixels_compared": 49152,
+    "mismatches": 0,
+    "snapshot_sha256": "a334dfabf7c96ff10cf41a52f36452c35f57b1e1cc915f1210f509516bb73763"
+  },
+  {
+    "target": "128k",
+    "frames": 8,
+    "startup_delay_iterations": 477,
+    "pixels_compared": 49152,
+    "mismatches": 0,
+    "snapshot_sha256": "a334dfabf7c96ff10cf41a52f36452c35f57b1e1cc915f1210f509516bb73763"
+  },
+  {
+    "target": "128k",
+    "frames": 60,
+    "startup_delay_iterations": 2700,
+    "pixels_compared": 49152,
+    "mismatches": 0,
+    "snapshot_sha256": "a334dfabf7c96ff10cf41a52f36452c35f57b1e1cc915f1210f509516bb73763"
+  }
+]

@@ -1,26 +1,30 @@
 # Roadmap
 
-The first priorities are **raster multicolour**, then **Gigascreen**, followed by
-Stellar mode experiments, bulk conversion and pre-processing.
-These are planned changes; current exports remain standard 48K SNA/SCR.
+**Raster multicolour 8x2 is implemented. Gigascreen is next**, followed by Stellar
+mode experiments, bulk conversion and pre-processing. Multicolour includes working
+48K/128K PAL SNA viewers and developer packs; the other items remain planned.
 
-## 1. Next: raster multicolour snapshot pictures
+## 1. Implemented: raster multicolour 8x2 snapshot pictures
 
 Reduce attribute clash by changing colour attributes during display. Start with
 an established 8x2 approach such as NIRVANA+, respecting its actual active area.
 
-- [ ] Add a display-mode and target-machine selection separate from Portrait look.
-- [ ] Build reusable Z80 viewer-code packaging, memory allocation and snapshot startup.
-- [ ] Convert images using the engine's actual attribute geometry and active area.
-- [ ] Embed a running, synchronised viewer in the SNA rather than just a static screen.
-- [ ] Validate model-specific timing, contention and startup synchronisation.
-- [ ] Provide a mode-accurate preview and standard SCR/PNG fallback.
-- [ ] Check engine licensing before bundling or adapting code.
-- [ ] Assess finer 8x1 variants later, documenting their area and timing restrictions.
+- [x] Add a display-mode and target-machine selection separate from Portrait look.
+- [x] Build reusable Z80 viewer-code packaging, memory allocation and snapshot startup.
+- [x] Convert images using the engine's actual attribute geometry and active area.
+- [x] Embed a running, synchronised viewer in the SNA rather than just a static screen.
+- [x] Validate model-specific timing, contention and startup synchronisation.
+- [x] Provide a mode-accurate preview and standard SCR/PNG fallback.
+- [x] Check engine licensing before bundling or adapting code.
+- [ ] Optional follow-up: assess finer 8x1 variants later, documenting their area and timing restrictions.
 
 Research: [NIRVANA+](https://sinclair.wiki.zxnet.co.uk/wiki/NIRVANA%2B_Engine).
 
-## 2. Gigascreen / temporal colour blending
+Validated with six executed-raster comparisons: PAL 48K/128K, different startup
+delays and up to 60 frames, with zero mismatching pixels. Physical hardware has
+not been tested. See [examples and validation](samples/multicolour/README.md).
+
+## 2. Next: Gigascreen / temporal colour blending
 
 Alternate two prepared screens to create more apparent colours. Reuse the viewer
 infrastructure from item 1 and add 128K screen-bank switching.
@@ -139,13 +143,15 @@ and alignment already consume that mask, so they do not depend on installing a m
 
 ## Developer exports required for each special display mode
 
-- [ ] Supply a runnable SNA, an appropriate static/animated preview and a developer ZIP.
-- [ ] Include documented raw bitmap, attribute and frame data appropriate to the mode.
-- [ ] Include Z80 viewer/initialisation source, a reproducible build command and a minimal example.
-- [ ] Document memory layout, bank allocation, stack requirements and reserved addresses.
-- [ ] Explain supported machines, timing assumptions, interrupt handling and start/stop procedures.
-- [ ] State CPU usage and whether music, input handling or gameplay can run alongside the viewer.
-- [ ] Include licences and attribution for bundled engines, code and assets.
+Completed for Multicolour 8x2. Future modes must meet the same checklist before release.
+
+- [x] Supply a runnable SNA, an appropriate static/animated preview and a developer ZIP.
+- [x] Include documented raw bitmap, attribute and frame data appropriate to the mode.
+- [x] Include Z80 viewer/initialisation source, a reproducible build command and a minimal example.
+- [x] Document memory layout, bank allocation, stack requirements and reserved addresses.
+- [x] Explain supported machines, timing assumptions, interrupt handling and start/stop procedures.
+- [x] State CPU usage and whether music, input handling or gameplay can run alongside the viewer.
+- [x] Include licences and attribution for bundled engines, code and assets.
 
 ## Pipeline integration and acceptance checks
 

@@ -1,0 +1,146 @@
+"""Windows GUI integration using generated pixels and temporary output only."""
+import os
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import zipfile
+import json
+
+from PIL import Image
+import spectrum_converter as converter
+
+
+@unittest.skipUnless(os.name == 'nt', 'Requires Windows Tk desktop')
+class MulticolourGuiTests(unittest.TestCase):
+    def test_display_target_preview_and_export(self):
+        import tkinter as tk
+        from tkinter import filedialog, messagebox
+        failures, finished, exports, dialogs = [], [], [], []
+        real_loop, real_convert = tk.Tk.mainloop, converter.convert
+        with tempfile.TemporaryDirectory(prefix='multicolour-gui-') as directory:
+            base = Path(directory)
+            source = base/'synthetic.png'
+            image = Image.new('RGB', (256, 184), (180, 140, 100))
+            image.paste((0, 0, 255), (0, 0, 128, 92))
+            image.paste((0, 255, 0), (128, 92, 256, 184))
+            image.save(source)
+            output = base/'export'
+            output.mkdir()
+
+            def record_export(*args, **kwargs):
+                exports.append((args, kwargs))
+                return real_convert(*args, **kwargs)
+
+            def tree(widget):
+                return [widget]+[item for child in widget.winfo_children() for item in tree(child)]
+
+            def exercise(root, *args, **kwargs):
+                root.withdraw()
+                widgets = tree(root)
+                combos = [w for w in widgets if w.winfo_class() == 'TCombobox']
+                display = next(w for w in combos if 'Multicolour (8x2)' in w['values'])
+                machine = next(w for w in combos if '128K PAL' in w['values'])
+                look = next(w for w in combos if 'Automatic (most accurate)' in w['values'])
+                mode = next(w for w in combos if 'Portrait' in w['values'])
+                buttons = {w['text']: w for w in widgets if w.winfo_class() == 'TButton'}
+                checks = {w['text']: w for w in widgets if w.winfo_class() == 'TCheckbutton'}
+                export_button = buttons['Export .SNA + .SCR + PNG']
+                started = time.monotonic()
+
+                def close():
+                    if root.winfo_exists():
+                        root.tk.call(root.protocol('WM_DELETE_WINDOW'))
+
+                def fail(kind, value, trace):
+                    failures.append(value)
+                    close()
+
+                def texts():
+                    return [str(root.getvar(w['textvariable'])) for w in widgets
+                            if w.winfo_class() == 'TLabel' and w['textvariable']]
+
+                def wait_for(condition, action):
+                    def poll():
+                        try:
+                            if time.monotonic()-started > 45:
+                                raise AssertionError('GUI preview/export timed out')
+                            if condition():
+                                action()
+                            else:
+                                root.after(50, poll)
+                        except BaseException as exc:
+                            failures.append(exc)
+                            close()
+                    root.after(50, poll)
+
+                def native_ready():
+                    self.assertEqual(machine.winfo_manager(), 'grid')
+                    machine.set('128K PAL')
+                    self.assertIn('Preview up to date', texts())
+                    checks['Manual crop'].invoke()
+                    buttons['Reset'].invoke()
+                    checks['Auto update preview'].invoke()
+                    self.assertEqual(str(buttons['Update preview']['state']), 'normal')
+                    look.set('Automatic (most accurate)')
+                    buttons['Update preview'].invoke()
+                    wait_for(lambda: any(t.startswith('Automatic chose:') for t in texts()), auto_ready)
+
+                def auto_ready():
+                    buttons['Export folder...'].invoke()
+                    export_button.invoke()
+                    self.assertEqual(str(export_button['state']), 'disabled')
+                    wait_for(lambda: bool(dialogs), exported)
+
+                def exported():
+                    self.assertTrue(exports)
+                    args, kwargs = exports[-1]
+                    self.assertEqual(kwargs['display_mode'], 'multicolour')
+                    self.assertEqual(kwargs['machine'], '128k')
+                    self.assertEqual(kwargs['portrait_preset'], 'auto')
+                    snapshot = next(output.glob('*.sna'))
+                    self.assertEqual(snapshot.stat().st_size, 131103)
+                    with zipfile.ZipFile(next(output.glob('*.zip'))) as archive:
+                        self.assertEqual(json.loads(archive.read('manifest.json'))['target'], '128k')
+                    # Validate the displayed preview against the exact exported PNG.
+                    canvas = next(w for w in widgets if w.winfo_class() == 'Canvas'
+                                  and len(w.find_all()) == 1 and w.type(w.find_all()[0]) == 'image')
+                    photo = canvas.itemcget(canvas.find_all()[0], 'image')
+                    size = (int(root.tk.call('image', 'width', photo)),
+                            int(root.tk.call('image', 'height', photo)))
+                    preview = Image.open(next(p for p in output.glob('*_preview.png')
+                                              if '_fallback_' not in p.name)).convert('RGB')
+                    preview = preview.resize((256, 192), Image.Resampling.NEAREST).resize(size, Image.Resampling.NEAREST)
+                    for x, y in ((0, 0), (40, 30), (100, 80), (150, 130)):
+                        self.assertEqual(tuple(root.tk.call(photo, 'get', x, y)), preview.getpixel((x, y)))
+                    # Standard mode hides the machine setting and restores its export label.
+                    display.set('Standard (8x8)')
+                    self.assertEqual(machine.winfo_manager(), '')
+                    self.assertEqual(export_button['text'], 'Export .SNA + .SCR + PNG')
+                    mode.set('Colour')
+                    root.geometry('1060x700')
+                    root.update_idletasks()
+                    self.assertLess(export_button.winfo_rooty()+export_button.winfo_height(),
+                                    root.winfo_rooty()+root.winfo_height())
+                    finished.append(True)
+                    close()
+
+                root.report_callback_exception = fail
+                buttons['Open image...'].invoke()
+                self.assertEqual(machine.winfo_manager(), '')
+                wait_for(lambda: 'Preview up to date' in texts(),
+                         lambda: (display.set('Multicolour (8x2)'),
+                                  wait_for(lambda: 'Preview up to date' in texts(), native_ready)))
+                real_loop(root)
+
+            with patch.object(tk.Tk, 'mainloop', exercise), \
+                 patch.object(filedialog, 'askopenfilename', return_value=str(source)), \
+                 patch.object(filedialog, 'askdirectory', return_value=str(output)), \
+                 patch.object(converter, 'save_folder_locations'), \
+                 patch.object(converter, 'convert', side_effect=record_export), \
+                 patch.object(messagebox, 'showinfo', side_effect=lambda *a, **k: dialogs.append(a)), \
+                 patch.object(messagebox, 'showerror', side_effect=lambda *a, **k: failures.append(a)):
+                converter.gui()
+        self.assertEqual(failures, [])
+        self.assertTrue(finished)

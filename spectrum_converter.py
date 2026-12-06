@@ -13,6 +13,14 @@ except ImportError:
     sys.exit('Pillow is required. Install with: py -m pip install Pillow')
 
 WIDTH, HEIGHT = 256, 192
+DISPLAY_MODES = ('standard', 'multicolour')
+MULTICOLOUR_TOP = 8
+MULTICOLOUR_HEIGHT = 184
+
+def display_size(display_mode):
+    if display_mode not in DISPLAY_MODES:
+        raise ValueError('Unknown display mode: ' + str(display_mode))
+    return (WIDTH, MULTICOLOUR_HEIGHT if display_mode == 'multicolour' else HEIGHT)
 # ZX Spectrum palette: two intensities of the 8 base colours, including black.
 PALETTE = [(0, 0, 0), (0, 0, 205), (205, 0, 0), (205, 0, 205),
            (0, 205, 0), (0, 205, 205), (205, 205, 0), (205, 205, 205),
@@ -86,23 +94,23 @@ def load_image(path, fit, contrast, crop_box=None):
         return im
 
 
-def frame_portrait(image, crop_box=None, fit='crop'):
+def frame_portrait(image, crop_box=None, fit='crop', size=(WIDTH, HEIGHT)):
     """Frame the source consistently for previews, exports and automatic scoring."""
     im = image.convert('RGB')
     content_mask = None
     if crop_box is not None:
-        im = im.crop(crop_box).resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        im = im.crop(crop_box).resize(size, Image.Resampling.LANCZOS)
     elif fit == 'crop':
         # A slight upward bias keeps heads in frame for portrait photographs.
-        im = ImageOps.fit(im, (WIDTH, HEIGHT), method=Image.Resampling.LANCZOS,
+        im = ImageOps.fit(im, size, method=Image.Resampling.LANCZOS,
                           centering=(0.5, 0.38))
     elif fit == 'contain':
-        content_mask = ImageOps.pad(Image.new('L', im.size, 255), (WIDTH, HEIGHT),
+        content_mask = ImageOps.pad(Image.new('L', im.size, 255), size,
                                     method=Image.Resampling.NEAREST, color=0)
-        im = ImageOps.pad(im, (WIDTH, HEIGHT), method=Image.Resampling.LANCZOS,
+        im = ImageOps.pad(im, size, method=Image.Resampling.LANCZOS,
                           color=(0, 0, 0))
     elif fit == 'stretch':
-        im = im.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        im = im.resize(size, Image.Resampling.LANCZOS)
     else:
         raise ValueError('Unknown framing: ' + str(fit))
     return im, content_mask
@@ -178,19 +186,28 @@ def grade_portrait(im, content_mask, preset, low_resolution=False):
         im = Image.composite(im, Image.new('RGB', (WIDTH, HEIGHT)), content_mask)
     return im
 
-def prepare_portrait(image, crop_box=None, fit='crop', preset='photo'):
+def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_mode='standard'):
     if preset not in PORTRAIT_PRESETS:
         raise ValueError('Unknown portrait preset: ' + str(preset))
-    framed, mask = frame_portrait(image, crop_box, fit)
+    size = display_size(display_mode)
+    framed, mask = frame_portrait(image, crop_box, fit, size)
+    if display_mode == 'multicolour':
+        canvas = Image.new('RGB', (WIDTH, HEIGHT))
+        canvas.paste(framed, (0, MULTICOLOUR_TOP))
+        canvas_mask = Image.new('L', (WIDTH, HEIGHT))
+        canvas_mask.paste(mask if mask is not None else Image.new('L', size, 255),
+                          (0, MULTICOLOUR_TOP))
+        framed, mask = canvas, canvas_mask
     low_resolution = image.width * image.height < WIDTH * HEIGHT * 1.5
     if preset != 'auto':
         return grade_portrait(framed, mask, preset, low_resolution)
     chosen, screen, preview, prepared, scores = automatic_portrait_cached(
-        framed.tobytes(), mask.tobytes() if mask is not None else None, low_resolution)
+        framed.tobytes(), mask.tobytes() if mask is not None else None, low_resolution, display_mode)
     prepared = prepared.copy()
     prepared.info['portrait_choice'] = chosen
     prepared.info['portrait_scores'] = dict(scores)
     prepared.info['_automatic_render'] = (screen, preview.copy())
+    prepared.info['_automatic_display'] = display_mode
     return prepared
 
 
@@ -210,7 +227,7 @@ def portrait_accuracy_score(source, preview, mask=None):
 
 
 @lru_cache(maxsize=4)
-def automatic_portrait_cached(pixels, mask_pixels, low_resolution):
+def automatic_portrait_cached(pixels, mask_pixels, low_resolution, display_mode='standard'):
     source = Image.frombytes('RGB', (WIDTH, HEIGHT), pixels)
     mask = Image.frombytes('L', (WIDTH, HEIGHT), mask_pixels) if mask_pixels is not None else None
     best, best_score, scores = None, float('inf'), []
@@ -219,7 +236,7 @@ def automatic_portrait_cached(pixels, mask_pixels, low_resolution):
             continue
         try:
             prepared = grade_portrait(source.copy(), mask, key, low_resolution)
-            screen, preview = convert_portrait(prepared, key)
+            screen, preview = convert_portrait(prepared, key, display_mode)
         except (OSError, ValueError):
             # Reference grading is optional; automatic still works without it.
             if key.startswith('reference'):
@@ -234,31 +251,37 @@ def automatic_portrait_cached(pixels, mask_pixels, low_resolution):
 
 
 
-def convert_portrait(im, preset='photo'):
+def convert_portrait(im, preset='photo', display_mode='standard'):
+    display_size(display_mode)
+    def colour(*args, **kwargs):
+        return convert_color(*args, **kwargs, cell_height=2 if display_mode == 'multicolour' else 8,
+                             y_start=MULTICOLOUR_TOP if display_mode == 'multicolour' else 0)
     if preset not in PORTRAIT_PRESETS:
         raise ValueError('Unknown portrait preset: ' + str(preset))
     if preset == 'auto':
+        if '_automatic_render' in im.info and im.info.get('_automatic_display', 'standard') != display_mode:
+            raise ValueError('Prepare Automatic again for the selected display mode')
         if '_automatic_render' not in im.info:
-            im = prepare_portrait(im, fit='stretch', preset='auto')
+            im = prepare_portrait(im, fit='stretch', preset='auto', display_mode=display_mode)
         screen, preview = im.info['_automatic_render']
         preview = preview.copy()
         preview.info['portrait_choice'] = im.info['portrait_choice']
         preview.info['portrait_scores'] = im.info['portrait_scores']
         return screen, preview
     if preset == 'photo':
-        return convert_color(im, 'Floyd-Steinberg', 1.0, mixture=0.5,
+        return colour(im, 'Floyd-Steinberg', 1.0, mixture=0.5,
                              chroma_penalty=0.04, serpentine=True, detail_weight=30.0)
     if preset == 'studio':
-        return convert_color(im, 'Floyd-Steinberg', 1.0, mixture=.5,
+        return colour(im, 'Floyd-Steinberg', 1.0, mixture=.5,
                              chroma_penalty=.04, serpentine=True, detail_weight=30.0, warm_tones=True)
     if preset == 'balanced':
-        return convert_color(im, 'Floyd-Steinberg', 1.0, mixture=.5,
+        return colour(im, 'Floyd-Steinberg', 1.0, mixture=.5,
                              chroma_penalty=.04, serpentine=True, detail_weight=30.0)
     if preset == 'mono-detail':
-        return convert_mono(im, 'Atkinson', 1.0)
+        return convert_mono_display(im, 'Atkinson', 1.0, display_mode)
     if preset.startswith('reference'):
-        return convert_color(im, 'Floyd-Steinberg', 0.7, mixture=0.3)
-    return convert_color(im, 'Floyd-Steinberg', 1.0)
+        return colour(im, 'Floyd-Steinberg', 0.7, mixture=0.3)
+    return colour(im, 'Floyd-Steinberg', 1.0)
 
 
 def dist(c, p):
@@ -273,7 +296,7 @@ def select_colour_pair(colors, mixture, chroma_penalty, detail_weight, warm_tone
     best_score = float('inf')
     best_pair = (0, 7)
     warm = (warm_tones and sum(r >= g >= b and r-b >= 12 and r-g <= 60 and b >= 35
-                                   for r,g,b in colors) >= 16)
+                                   for r,g,b in colors) >= max(1, len(colors)//4))
     for bright in (0, 1):
         indexes = [0] + list(range(1+bright*8, 8+bright*8))
         for ia, a in enumerate(indexes):
@@ -309,15 +332,18 @@ def select_colour_pair(colors, mixture, chroma_penalty, detail_weight, warm_tone
     return best_pair
 
 
-def convert_color(im, dither='Bayer 4x4', strength=0.7, mixture=0.0, chroma_penalty=0.0, serpentine=False, detail_weight=0.0, warm_tones=False):
+def convert_color(im, dither='Bayer 4x4', strength=0.7, mixture=0.0, chroma_penalty=0.0, serpentine=False, detail_weight=0.0, warm_tones=False, cell_height=8, y_start=0):
+    if cell_height not in (2, 8) or y_start < 0 or y_start >= HEIGHT or (HEIGHT-y_start) % cell_height:
+        raise ValueError('Invalid attribute-cell geometry')
     pix = im.load()
     out = Image.new('RGB', (WIDTH, HEIGHT))
     preview = out.load()
     bitmap = bytearray(6144)
-    attrs = bytearray(768)
-    for cy in range(24):
+    attrs = bytearray(32*((HEIGHT-y_start)//cell_height))
+    for cy in range((HEIGHT-y_start)//cell_height):
         for cx in range(32):
-            colors = [pix[cx*8+xx, cy*8+yy] for yy in range(8) for xx in range(8)]
+            colors = [pix[cx*8+xx, y_start+cy*cell_height+yy]
+                      for yy in range(cell_height) for xx in range(8)]
             best_pair = select_colour_pair(tuple(colors), mixture, chroma_penalty,
                                            detail_weight, warm_tones)
             a, b = best_pair
@@ -327,14 +353,14 @@ def convert_color(im, dither='Bayer 4x4', strength=0.7, mixture=0.0, chroma_pena
             actual_a = a + (8 if bright else 0)
             actual_b = b + (8 if bright else 0)
             n_b = sum(dist(c, PALETTE[actual_b]) < dist(c, PALETTE[actual_a]) for c in colors)
-            paper, ink = (a, b) if n_b <= 32 else (b, a)
+            paper, ink = (a, b) if n_b <= len(colors)//2 else (b, a)
             pcol = PALETTE[paper + (8 if bright else 0)]
             icol = PALETTE[ink + (8 if bright else 0)]
             attrs[cy*32+cx] = (bright<<6) | (paper<<3) | ink
             # Dither error must not bleed into adjacent attribute cells.
             work = [list(map(float, c)) for c in colors]
-            for yy in range(8):
-                y = cy*8+yy
+            for yy in range(cell_height):
+                y = y_start+cy*cell_height+yy
                 zbyte = 0
                 direction = -1 if serpentine and yy % 2 else 1
                 for xx in (range(7, -1, -1) if direction == -1 else range(8)):
@@ -352,7 +378,7 @@ def convert_color(im, dither='Bayer 4x4', strength=0.7, mixture=0.0, chroma_pena
                         error = [strength*(work[i][k]-new[k]) for k in range(3)]
                         for dx,dy,weight in DIFFUSION[dither]:
                             nx,ny = xx+dx*direction,yy+dy
-                            if 0 <= nx < 8 and 0 <= ny < 8:
+                            if 0 <= nx < 8 and 0 <= ny < cell_height:
                                 j = ny*8+nx
                                 for k in range(3): work[j][k] += error[k]*weight
                 bitmap[spectrum_offset(cx,y)] = zbyte
@@ -389,6 +415,54 @@ def convert_mono(im, dither='Floyd-Steinberg', strength=1.0):
                         work[ny*WIDTH+nx] += error*weight
     return bytes(bitmap+attrs), out
 
+def convert_mono_display(im, dither, strength, display_mode='standard'):
+    display_size(display_mode)
+    screen, preview = convert_mono(im, dither, strength)
+    if display_mode == 'multicolour':
+        return screen[:6144] + bytes([0x47])*2944, preview
+    return screen, preview
+
+
+def prepare_source_image(image, mode, fit, contrast, crop_box, portrait_preset,
+                         display_mode='standard'):
+    if mode == 'portrait':
+        return prepare_portrait(image, crop_box, fit, portrait_preset, display_mode)
+    size = display_size(display_mode)
+    im = image.convert('RGB')
+    if crop_box is not None:
+        im = im.crop(crop_box).resize(size, Image.Resampling.LANCZOS)
+    elif fit == 'crop':
+        im = ImageOps.fit(im, size, method=Image.Resampling.LANCZOS)
+    elif fit == 'stretch':
+        im = im.resize(size, Image.Resampling.LANCZOS)
+    elif fit == 'contain':
+        im.thumbnail(size, Image.Resampling.LANCZOS)
+        canvas = Image.new('RGB', size)
+        canvas.paste(im, ((size[0]-im.width)//2, (size[1]-im.height)//2))
+        im = canvas
+    else:
+        raise ValueError('Unknown framing: ' + str(fit))
+    if contrast != 1.0:
+        im = ImageEnhance.Contrast(im).enhance(contrast)
+    if display_mode == 'multicolour':
+        canvas = Image.new('RGB', (WIDTH, HEIGHT))
+        canvas.paste(im, (0, MULTICOLOUR_TOP))
+        im = canvas
+    return im
+
+
+def render_prepared(im, variant, method, strength, portrait_preset='photo',
+                    display_mode='standard'):
+    display_size(display_mode)
+    if variant == 'portrait':
+        return convert_portrait(im, portrait_preset, display_mode)
+    if variant == 'mono':
+        return convert_mono_display(im, method, strength, display_mode)
+    return convert_color(im, method, strength,
+                         cell_height=2 if display_mode == 'multicolour' else 8,
+                         y_start=MULTICOLOUR_TOP if display_mode == 'multicolour' else 0)
+
+
 def make_sna(screen):
     """48K snapshot: 27-byte registers followed by RAM at $4000..$FFFF.
 
@@ -410,29 +484,49 @@ def make_sna(screen):
 
 
 def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
-            dither=None, strength=1.0, crop_box=None, portrait_preset='photo'):
+            dither=None, strength=1.0, crop_box=None, portrait_preset='photo',
+            display_mode='standard', machine='48k'):
+    display_size(display_mode)
+    if mode not in ('portrait', 'color', 'mono', 'both'):
+        raise ValueError('Unknown conversion mode: ' + str(mode))
+    if machine not in ('48k', '128k') or (display_mode == 'standard' and machine != '48k'):
+        raise ValueError('Standard snapshots use 48k; multicolour supports 48k or 128k PAL')
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(source)
     target = Path(outdir) if outdir else source.parent
     target.mkdir(parents=True, exist_ok=True)
-    if mode == 'portrait':
-        with Image.open(source) as original:
-            im = prepare_portrait(ImageOps.exif_transpose(original), crop_box, fit, portrait_preset)
-    else:
-        im = load_image(source, fit, contrast, crop_box)
+    with Image.open(source) as original:
+        im = prepare_source_image(ImageOps.exif_transpose(original), mode, fit, contrast,
+                                  crop_box, portrait_preset, display_mode)
     outputs = []
     modes = ('color','mono') if mode == 'both' else (mode,)
     for variant in modes:
         method = dither or ('Floyd-Steinberg' if variant == 'mono' else 'Bayer 4x4')
-        screen, preview = (convert_portrait(im, portrait_preset) if variant == 'portrait' else
-                           convert_mono(im, method, strength) if variant == 'mono'
-                           else convert_color(im, method, strength))
+        screen, preview = render_prepared(im, variant, method, strength, portrait_preset, display_mode)
         stem = source.stem + '_' + variant
         if variant == 'portrait' and portrait_preset != 'photo':
             stem += '_' + portrait_preset
             if portrait_preset == 'auto':
                 stem += '_' + im.info['portrait_choice']
+        if display_mode == 'multicolour':
+            from multicolour import export_files
+            chosen = im.info.get('portrait_choice', portrait_preset)
+            fallback, fallback_preview = render_prepared(im, variant, method, strength, chosen)
+            stem += '_multicolour_' + machine
+            effective_method = ('Atkinson' if chosen == 'mono-detail' else 'Floyd-Steinberg') if variant == 'portrait' else method
+            effective_strength = (.7 if chosen.startswith('reference') else 1.0) if variant == 'portrait' else strength
+            files = export_files(screen, preview, fallback, fallback_preview, machine,
+                                 {'mode': variant, 'portrait_preset': portrait_preset if variant == 'portrait' else None,
+                                  'automatic_choice': im.info.get('portrait_choice'),
+                                  'fit': fit, 'crop_box': crop_box,
+                                  'contrast': 'preset-defined' if variant == 'portrait' else contrast,
+                                  'dither': effective_method, 'strength': effective_strength})
+            for extension, data in files.items():
+                dest = target/(stem+extension)
+                dest.write_bytes(data)
+                outputs.append(dest)
+            continue
         for extension, data in (('.scr', screen), ('.sna', make_sna(screen))):
             dest = target / (stem+extension)
             dest.write_bytes(data)
@@ -508,6 +602,11 @@ def gui():
 
     modes = {'Portrait': 'portrait', 'Colour': 'color',
              'Monochrome': 'mono', 'Colour + monochrome': 'both'}
+    display_labels = {'Standard (8x8)': 'standard', 'Multicolour (8x2)': 'multicolour'}
+    machine_labels = {'48K PAL': '48k', '128K PAL': '128k'}
+    display = tk.StringVar(value='Standard (8x8)')
+    machine_target = tk.StringVar(value='48K PAL')
+    display_hint = tk.StringVar()
     fits = {'Crop to fill': 'crop', 'Fit whole image': 'contain', 'Stretch to fill': 'stretch'}
     mode = tk.StringVar(value='Portrait')
     preset_labels = {label: key for key, (label, hint) in PORTRAIT_PRESETS.items()}
@@ -550,37 +649,32 @@ def gui():
     export_future = None
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='spectrum-preview')
 
+    def active_size():
+        return display_size(display_labels[display.get()])
+
     def crop_box():
         return tuple(round(v) for v in crop) if manual.get() and crop else None
 
     def settings():
         return (modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
-                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()])
+                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()])
 
     def render(im, values):
-        variant, framing, adjustment, method, amount, box, which, look = values
-        if variant == 'portrait':
-            return convert_portrait(prepare_portrait(im, box, framing, look), look)[1]
-        if box:
-            im = im.crop(box).resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-        elif framing == 'crop':
-            im = ImageOps.fit(im, (WIDTH, HEIGHT), method=Image.Resampling.LANCZOS)
-        elif framing == 'stretch':
-            im = im.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-        else:
-            im.thumbnail((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-            canvas_image = Image.new('RGB', (WIDTH, HEIGHT))
-            canvas_image.paste(im, ((WIDTH-im.width)//2, (HEIGHT-im.height)//2))
-            im = canvas_image
-        if adjustment != 1:
-            im = ImageEnhance.Contrast(im).enhance(adjustment)
-        mono = variant == 'mono' or (variant == 'both' and which == 'Monochrome')
-        return (convert_mono(im, method, amount) if mono else convert_color(im, method, amount))[1]
+        variant, framing, adjustment, method, amount, box, which, look, screen_mode = values
+        prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode)
+        selected = ('mono' if which == 'Monochrome' else 'color') if variant == 'both' else variant
+        return render_prepared(prepared, selected, method, amount, look, screen_mode)[1]
 
     def set_enabled(widget, enabled, readonly=False):
         widget.configure(state=('readonly' if readonly else 'normal') if enabled else 'disabled')
 
     def update_controls():
+        native = display_labels[display.get()] == 'multicolour'
+        for widget in (machine_label, machine_picker):
+            widget.grid() if native else widget.grid_remove()
+        display_hint.set('Powered by NIRVANA+ | Picture: 256 x 184 | Top 8 lines reserved | SNA + developer pack'
+                         if native else '256 x 192 | Two colours per 8 x 8 cell | Standard 48K SNA + SCR')
+        export_button.configure(text='Export SNA + developer pack' if native else 'Export .SNA + .SCR + PNG')
         portrait = modes[mode.get()] == 'portrait'
         if portrait:
             preset_frame.grid()
@@ -608,7 +702,7 @@ def gui():
         mode_hint.set(PORTRAIT_PRESETS[preset_labels[portrait_preset.get()]][1] if portrait
                       else 'Adjust dithering and contrast below. Both versions are exported.' if modes[mode.get()] == 'both'
                       else 'Adjust dithering and contrast below.')
-        frame_hint.set('Drag inside the green rectangle to move it; drag outside to draw a new 4:3 crop.' if manual.get()
+        frame_hint.set('Drag inside the green rectangle to move it; drag outside to draw a crop matching the selected display.' if manual.get()
                        else {'crop': 'Fills the screen without stretching; trims the edges.',
                              'contain': 'Keeps the complete photo and its shape; adds black bars.',
                              'stretch': 'Keeps the complete photo; changes its shape to fill the screen.'}[fits[fit.get()]])
@@ -629,7 +723,8 @@ def gui():
         box = crop if manual.get() else None
         if box is None and fits[fit.get()] == 'crop':
             w, h = image.size
-            cw, ch = min(w, h*4/3), min(h, w*3/4)
+            ratio = active_size()[0]/active_size()[1]
+            cw, ch = min(w, h*ratio), min(h, w/ratio)
             bias = .38 if modes[mode.get()] == 'portrait' else .5
             box = ((w-cw)/2, (h-ch)*bias, (w+cw)/2, (h-ch)*bias+ch)
         if box:
@@ -690,6 +785,17 @@ def gui():
             else:
                 status.set('Settings changed. Click Update preview to see the result.')
 
+    def display_changed(*args):
+        nonlocal crop
+        if image is not None and crop is not None:
+            x0,y0,x1,y1 = crop
+            ratio = active_size()[0]/active_size()[1]
+            width = min(x1-x0, (y1-y0)*ratio)
+            height = width/ratio
+            cx,cy = (x0+x1)/2,(y0+y1)/2
+            crop = clamp_box((cx-width/2,cy-height/2,cx+width/2,cy+height/2))
+        settings_changed()
+
     def auto_changed():
         nonlocal pending
         update_controls()
@@ -725,7 +831,9 @@ def gui():
                     preview_status.set('Automatic chose: ' + PORTRAIT_PRESETS[choice][0] if choice else 'Preview up to date')
                     if not exporting:
                         status.set(('Automatic selected ' + PORTRAIT_PRESETS[choice][0] + '. ' if choice else '')
-                                   + 'Ready to export .SNA, .SCR and PNG files.')
+                                   + ('Ready to export multicolour SNA, IFL, previews and developer pack.'
+                                      if display_labels[display.get()] == 'multicolour'
+                                      else 'Ready to export .SNA, .SCR and PNG files.'))
             except Exception as exc:
                 if completed_revision == revision:
                     preview_status.set('Preview failed')
@@ -753,7 +861,8 @@ def gui():
         if image is None:
             return
         w, h = image.size
-        cw, ch = min(w, h*4/3), min(h, w*3/4)
+        ratio = active_size()[0]/active_size()[1]
+        cw, ch = min(w, h*ratio), min(h, w/ratio)
         crop = ((w-cw)/2, (h-ch)/2, (w+cw)/2, (h+ch)/2)
         if notify:
             settings_changed()
@@ -788,10 +897,11 @@ def gui():
             dx, dy = x-sx, y-sy
             crop = clamp_box((old[0]+dx, old[1]+dy, old[2]+dx, old[3]+dy))
         else:
-            width = min(abs(x-sx), abs(y-sy)*4/3)
+            ratio = active_size()[0]/active_size()[1]
+            width = min(abs(x-sx), abs(y-sy)*ratio)
             if width < 2:
                 return
-            height = width*3/4
+            height = width/ratio
             x0, y0 = sx if x >= sx else sx-width, sy if y >= sy else sy-height
             crop = clamp_box((x0, y0, x0+width, y0+height))
         settings_changed()
@@ -842,10 +952,12 @@ def gui():
         cancel_debounce()
         pending = None
         update_controls()
-        status.set('Exporting .SNA, .SCR and PNG files in the background...')
+        status.set('Exporting picture files in the background...')
         export_future = executor.submit(convert, source_path, output_path,
             modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
-            strength.get()/100, crop_box(), portrait_preset=preset_labels[portrait_preset.get()])
+            strength.get()/100, crop_box(), portrait_preset=preset_labels[portrait_preset.get()],
+            display_mode=display_labels[display.get()],
+            machine=machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k')
 
     def close():
         nonlocal closed, pending
@@ -921,9 +1033,19 @@ def gui():
     images = ttk.Frame(body)
     images.grid(row=0, column=1, sticky='nsew')
     images.columnconfigure((0,1), weight=1, uniform='images')
-    images.rowconfigure(0, weight=1)
+    images.rowconfigure(1, weight=1)
+    display_bar = ttk.Frame(images, style='Card.TFrame', padding=12)
+    display_bar.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0,12))
+    ttk.Label(display_bar, text='Display mode', style='Card.TLabel').grid(row=0, column=0, sticky='w', padx=(0,8))
+    display_picker = ttk.Combobox(display_bar, textvariable=display, values=tuple(display_labels), state='readonly', width=21)
+    display_picker.grid(row=0, column=1, sticky='w')
+    machine_label = ttk.Label(display_bar, text='Machine', style='Card.TLabel')
+    machine_label.grid(row=0, column=2, padx=(18,8))
+    machine_picker = ttk.Combobox(display_bar, textvariable=machine_target, values=tuple(machine_labels), state='readonly', width=12)
+    machine_picker.grid(row=0, column=3, sticky='w')
+    ttk.Label(display_bar, textvariable=display_hint, style='Muted.TLabel', wraplength=700).grid(row=1, column=0, columnspan=4, sticky='w', pady=(8,0))
     source_panel = ttk.Frame(images, style='Card.TFrame', padding=12)
-    source_panel.grid(row=0, column=0, sticky='nsew', padx=(0,7))
+    source_panel.grid(row=1, column=0, sticky='nsew', padx=(0,7))
     source_panel.columnconfigure(0, weight=1)
     source_panel.rowconfigure(1, weight=1)
     ttk.Label(source_panel, text='Original photo', style='Section.TLabel').grid(row=0, column=0, sticky='w', pady=(0,10))
@@ -931,7 +1053,7 @@ def gui():
     source_canvas.grid(row=1, column=0, sticky='nsew')
     ttk.Label(source_panel, text='Blue outline: automatic crop. Green: manual crop.', style='Muted.TLabel').grid(row=2, column=0, sticky='w', pady=(8,0))
     preview_panel = ttk.Frame(images, style='Card.TFrame', padding=12)
-    preview_panel.grid(row=0, column=1, sticky='nsew', padx=(7,0))
+    preview_panel.grid(row=1, column=1, sticky='nsew', padx=(7,0))
     preview_panel.columnconfigure(0, weight=1)
     preview_panel.rowconfigure(1, weight=1)
     preview_header = ttk.Frame(preview_panel, style='Card.TFrame')
@@ -944,7 +1066,7 @@ def gui():
     preview_canvas.grid(row=1, column=0, sticky='nsew')
     ttk.Label(preview_panel, textvariable=preview_status, style='Muted.TLabel').grid(row=2, column=0, sticky='w', pady=(8,0))
     preview_actions = ttk.Frame(images, style='Card.TFrame', padding=(12,10))
-    preview_actions.grid(row=1, column=0, columnspan=2, sticky='ew', pady=(12,0))
+    preview_actions.grid(row=2, column=0, columnspan=2, sticky='ew', pady=(12,0))
     ttk.Checkbutton(preview_actions, text='Auto update preview', variable=auto, command=auto_changed).pack(side='left')
     update_button = ttk.Button(preview_actions, text='Update preview', command=manual_update)
     update_button.pack(side='right')
@@ -964,6 +1086,8 @@ def gui():
     preview_canvas.bind('<Configure>', draw_preview)
     for variable in (mode, fit, dither, strength, contrast, manual, preview_style, portrait_preset):
         variable.trace_add('write', settings_changed)
+    display.trace_add('write', display_changed)
+    machine_target.trace_add('write', lambda *args: update_controls())
     root.bind('<Control-o>', lambda event: open_image())
     root.bind('<F5>', lambda event: manual_update())
     root.protocol('WM_DELETE_WINDOW', close)
@@ -972,13 +1096,17 @@ def gui():
     root.mainloop()
 
 def main():
-    parser = argparse.ArgumentParser(description='Offline image to ZX Spectrum 48K SNA/SCR converter.')
+    parser = argparse.ArgumentParser(description='Offline image to ZX Spectrum standard or multicolour snapshots and developer packs.')
     parser.add_argument('images', nargs='*', help='Input images; omit to start the GUI.')
     parser.add_argument('-o','--output', help='Output folder (default: alongside each input)')
     parser.add_argument('--mode', choices=('both','color','mono','portrait'), default='both')
     parser.add_argument('--portrait-preset', choices=tuple(PORTRAIT_PRESETS), default='photo',
                         help='Portrait colour look (default: photo)')
     parser.add_argument('--fit', choices=('crop','contain','stretch'), default='crop')
+    parser.add_argument('--display', '--display-mode', choices=DISPLAY_MODES, default='standard',
+                        help='Standard 8x8 or NIRVANA+ 8x2 multicolour display')
+    parser.add_argument('--machine', choices=('48k','128k'), default='48k',
+                        help='PAL multicolour target (standard snapshots are always 48k)')
     parser.add_argument('--contrast', type=float, default=1.0)
     parser.add_argument('--no-dither', action='store_true')
     parser.add_argument('--dither', choices=DITHER_MODES, help='Dithering method')
@@ -990,7 +1118,7 @@ def main():
     else:
         for item in (matched for pattern in args.images for matched in (glob.glob(pattern) or [pattern])):
             try:
-                for path in convert(item, args.output, args.mode, args.fit, args.contrast, 'None' if args.no_dither else args.dither, args.strength, args.crop_box, args.portrait_preset):
+                for path in convert(item, args.output, args.mode, args.fit, args.contrast, 'None' if args.no_dither else args.dither, args.strength, args.crop_box, args.portrait_preset, args.display, args.machine):
                     print(path)
             except Exception as exc:
                 print(f'ERROR: {item}: {exc}', file=sys.stderr)

@@ -1,7 +1,8 @@
 # SpectrumImageConverter
 
 An offline desktop image converter for the ZX Spectrum. Convert photographs and
-other images into genuine 48K `.SNA` snapshots, `.SCR` screens and PNG previews.
+other images into standard screens or running **8x2 multicolour** pictures, with
+48K/128K `.SNA` snapshots, previews and documented developer export packs.
 
 ## Run
 
@@ -19,9 +20,12 @@ if required. Conversion is entirely local once dependencies are installed.
 
 1. Open an image. The application remembers your input folder.
 2. Choose Portrait, Colour, Monochrome, or Colour + monochrome.
-3. Choose Crop to fill, Fit whole image, Stretch to fill, or a manual 4:3 crop.
+   Select **Standard (8x8)** or **Multicolour (8x2)** in the separate Display mode
+   control. Multicolour also asks for the matching **48K PAL** or **128K PAL** target.
+3. Choose Crop to fill, Fit whole image, Stretch to fill, or a manual crop matching
+   the selected display area.
 4. Enable Auto update preview, or turn it off to use Update preview / F5.
-5. Choose an export folder and export SNA, SCR and PNG files.
+5. Choose an export folder and export the picture files and, for multicolour, its developer pack.
 
 The last input and output folders are remembered in the local
 `converter_settings.json`. Project-relative locations survive moving or renaming
@@ -33,6 +37,41 @@ independent of the Automatic portrait look, which can also be previewed manually
 Previews and exports run in the background. Unavailable controls are hidden or
 disabled. Ctrl+O opens an image. In Colour + monochrome mode, choose which version
 to preview; both versions are exported.
+
+## Multicolour display mode
+
+Powered by **NIRVANA+ by Einar Saukas**. A timed Z80 viewer changes attribute values
+while the screen is drawn, giving two colours per **8x2 region** instead of 8x8.
+The picture area is **256x184**; the top eight lines of the 256x192 screen are
+reserved and black. Crop/contain/stretch and manual crop use the active picture's
+aspect ratio so the image is not squeezed to make room for the reserved lines.
+
+The Portrait look controls colour processing independently of Display mode.
+Automatic compares the eight looks using the selected mode's actual rendering.
+Standard mode retains its original output and always writes 48K SNA files.
+
+Multicolour exports for each version are:
+
+- `_multicolour_48k.sna` or `_multicolour_128k.sna`: a runnable, model-specific picture.
+- `.ifl`: 9216-byte interchange data (bitmap plus 8x2 attributes).
+- `_preview.png`: the intended 8x2 raster display.
+- `_fallback.scr` and `_fallback_preview.png`: a separately converted standard screen.
+- `_developer.zip`: picture data, viewer/engine binaries and assembly source,
+  a minimal example, build helpers, memory/API manifest, licences and instructions.
+
+The developer pack rebuilds with Python and PASMO, without the converter, Pillow,
+ROM images or the original photograph. Read [the integration guide](multicolour/DEVELOPER.md)
+for memory ownership, interrupt handling, CPU budget, start/stop APIs and limitations.
+The viewer runs until reset/reload; stopping it from a host program requires restoring
+the host's interrupt state and drawing a static fallback if needed.
+
+Select the machine matching the snapshot. PAL 48K and PAL 128K are tested in the
+Derby emulator by executing the viewer and comparing every pixel; physical hardware
+has not been tested by this project. Other models, NTSC and Pentagon are not claimed.
+These are normal Spectrum palette colours, not enhanced-hardware colour modes.
+
+[Downloadable synthetic examples and developer packs](samples/multicolour/README.md)
+are included; no private photographs are bundled.
 
 ## Portrait looks
 
@@ -67,6 +106,8 @@ data. No calibration photographs or snapshots are included or required at runtim
 python spectrum_converter.py image.jpg --mode portrait --portrait-preset auto -o Output
 python spectrum_converter.py image.jpg --mode portrait --portrait-preset studio --fit contain
 python spectrum_converter.py image.jpg --mode portrait --portrait-preset reference
+python spectrum_converter.py image.jpg --mode portrait --display multicolour --machine 48k -o Output
+python spectrum_converter.py image.jpg --mode portrait --portrait-preset auto --display multicolour --machine 128k -o Output
 python spectrum_converter.py image.jpg --mode color --dither "Bayer 4x4" --strength 0.8
 python spectrum_converter.py image.jpg --mode mono --dither Atkinson
 python spectrum_converter.py image.jpg --crop-box 20 10 320 235
@@ -84,7 +125,9 @@ EXIF-oriented source image. Explicit crop coordinates override framing.
 - SCR: 6,912 bytes with the Spectrum bitmap and attribute layout.
 - SNA: 49,179-byte 48K snapshot with the program counter on the emulated stack.
 - PNG: a 768 x 576 nearest-neighbour preview.
-- One ink colour, one paper colour and one shared BRIGHT bit per 8 x 8 cell.
+- Standard: one ink colour, one paper colour and one shared BRIGHT bit per 8 x 8 cell.
+- Multicolour: the same palette/BRIGHT rules per 8 x 2 active region, driven by viewer code.
+- Multicolour 128K SNA: 131,103 bytes; 48K SNA: 49,179 bytes.
 
 The palette and attribute limits affect subtle colours, especially skin tones.
 Source images are unchanged. Different portrait looks use distinct output
@@ -102,9 +145,7 @@ photographs or saved image fixtures.
 
 ## Roadmap
 
-The first planned display modes are **raster multicolour**, then **Gigascreen**.
-Stellar mode follows, then bulk folder conversion and staged pre-processing improvements.
-Each special display mode is planned to include a developer export pack with image
-data, Z80 viewer source, an example and integration instructions alongside its SNA.
-These are planned features. See [ROADMAP.md](ROADMAP.md) for the ordered work,
-viewer requirements and compatibility checks.
+**Raster multicolour is implemented. Gigascreen is next.** Stellar mode follows,
+then bulk folder conversion and staged pre-processing improvements. Each special
+mode includes, or will include, a developer export pack alongside its SNA.
+See [ROADMAP.md](ROADMAP.md) for the ordered work and remaining validation.
