@@ -99,4 +99,6 @@ photographs or saved image fixtures.
 
 ## Next feature
 
-**Bulk folder conversion in the GUI** is the next planned item. See [ROADMAP.md](ROADMAP.md).
+**Bulk folder conversion in the GUI** is next. The staged [roadmap](ROADMAP.md) then
+covers optional pre-processing, tone/texture controls, palette reduction, background
+replacement, attribute-grid alignment optimisation and local subject segmentation.
