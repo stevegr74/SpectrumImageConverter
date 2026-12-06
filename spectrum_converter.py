@@ -599,7 +599,7 @@ def gui():
         set_enabled(fit_picker, not manual.get(), True)
         set_enabled(manual_check, image is not None)
         set_enabled(reset_button, image is not None and manual.get())
-        set_enabled(update_button, image is not None and not exporting)
+        set_enabled(update_button, image is not None and not exporting and not auto.get())
         set_enabled(export_button, image is not None and not exporting)
         if modes[mode.get()] == 'both':
             preview_picker.grid()
@@ -692,6 +692,7 @@ def gui():
 
     def auto_changed():
         nonlocal pending
+        update_controls()
         cancel_debounce()
         if auto.get() and image is not None and rendered_revision != revision:
             request_preview()
@@ -702,6 +703,8 @@ def gui():
                 status.set('Auto update is off. Click Update preview after making changes.')
 
     def manual_update():
+        if auto.get() or image is None or exporting:
+            return
         cancel_debounce()
         request_preview()
 

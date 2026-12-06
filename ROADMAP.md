@@ -1,7 +1,9 @@
 # Roadmap
 
-Delivery order follows the dependencies below. Bulk folder conversion remains the
-next feature. These are planned changes, not currently implemented features.
+Bulk folder conversion remains next. Then build the shared processing framework,
+lightweight adjustments and background masks before palette reduction and alignment.
+Local-model segmentation is a later, optional extension of the same mask workflow.
+These are planned changes, not currently implemented features.
 
 ## 1. Next: bulk folder conversion
 
@@ -41,16 +43,7 @@ These lightweight operations should work without a downloaded model.
 - [ ] Provide gentle defaults, individual bypass controls and immediate comparison
       with the unprocessed image.
 
-## 4. Controlled colour-palette reduction
-
-- [ ] Add optional colour reduction with a configurable number of colours.
-- [ ] Compare source-adaptive quantisation with Spectrum-aware palette reduction.
-- [ ] Preserve useful tonal separation and facial detail when merging similar shades.
-- [ ] Offer a processed preview that exposes posterisation before final conversion.
-- [ ] Keep the final Spectrum ink/paper/BRIGHT selection authoritative: reducing the
-      global palette does not remove the two-colours-per-8x8-cell restriction.
-
-## 5. Plain-background removal and replacement
+## 4. Plain-background removal and replacement
 
 Start with the white-background studio photographs before tackling complex scenes.
 
@@ -59,6 +52,15 @@ Start with the white-background studio photographs before tackling complex scene
 - [ ] Add edge feathering and fringe control, with a visible mask preview.
 - [ ] Protect light clothing, skin highlights and subject edges from broad removal.
 - [ ] Keep source files untouched and make the operation independently reversible.
+
+## 5. Controlled colour-palette reduction
+
+- [ ] Add optional colour reduction with a configurable number of colours.
+- [ ] Compare source-adaptive quantisation with Spectrum-aware palette reduction.
+- [ ] Preserve useful tonal separation and facial detail when merging similar shades.
+- [ ] Offer a processed preview that exposes posterisation before final conversion.
+- [ ] Keep the final Spectrum ink/paper/BRIGHT selection authoritative: reducing the
+      global palette does not remove the two-colours-per-8x8-cell restriction.
 
 ## 6. Optimise alignment for the Spectrum attribute grid
 
@@ -82,7 +84,8 @@ avoidable clashes, rather than promise to eliminate them.
 
 ## 7. Optional local subject segmentation
 
-Extend background removal to complicated scenes after the simpler workflow works well.
+Extend the existing background-mask workflow to complicated scenes. Palette reduction
+and alignment already consume that mask, so they do not depend on installing a model.
 
 - [ ] Offer a separately installed local segmentation backend/model.
 - [ ] Explain the initial model download, storage and dependency requirements.
@@ -93,11 +96,16 @@ Extend background removal to complicated scenes after the simpler workflow works
 
 ## Pipeline integration and acceptance checks
 
-Delivery order above differs from processing order. Assess this initial processing
-order on representative images: frame/select source region, correct tone and noise,
-prepare the background/mask, reduce colours, resize and enhance detail, optimise
-attribute-grid alignment, then perform the final Spectrum conversion. Segmentation
-should use sufficient source resolution rather than only the 256 x 192 result.
+Delivery order describes implementation dependencies. At runtime, retain the original
+pixels for mask detection, then correct tone/noise and composite the background.
+For each permitted framing/alignment candidate, resize to 256 x 192, enhance detail,
+apply optional palette reduction and perform Spectrum conversion. Score actual
+candidate renders and keep the best permitted framing. Transform the image and
+mask together; avoid shifting an already converted Spectrum screen.
+
+Background detection/segmentation should use sufficient source resolution and the
+original colours. All correctness checks below apply during each stage, rather
+than being postponed until the last feature.
 
 - [ ] Keep GUI previews, CLI exports, Automatic look selection and bulk exports consistent.
 - [ ] Score alignment against the intended processed target while allowing comparison

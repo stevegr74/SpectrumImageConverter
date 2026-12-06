@@ -20,12 +20,15 @@ if required. Conversion is entirely local once dependencies are installed.
 1. Open an image. The application remembers your input folder.
 2. Choose Portrait, Colour, Monochrome, or Colour + monochrome.
 3. Choose Crop to fill, Fit whole image, Stretch to fill, or a manual 4:3 crop.
-4. Enable Auto update preview, or use Update preview / F5.
+4. Enable Auto update preview, or turn it off to use Update preview / F5.
 5. Choose an export folder and export SNA, SCR and PNG files.
 
 The last input and output folders are remembered in the local
 `converter_settings.json`. Project-relative locations survive moving or renaming
 the project. This settings file is excluded from Git.
+
+Update preview and F5 are disabled while Auto update preview is on. This is
+independent of the Automatic portrait look, which can also be previewed manually.
 
 Previews and exports run in the background. Unavailable controls are hidden or
 disabled. Ctrl+O opens an image. In Colour + monochrome mode, choose which version
@@ -100,5 +103,6 @@ photographs or saved image fixtures.
 ## Next feature
 
 **Bulk folder conversion in the GUI** is next. The staged [roadmap](ROADMAP.md) then
-covers optional pre-processing, tone/texture controls, palette reduction, background
-replacement, attribute-grid alignment optimisation and local subject segmentation.
+covers a shared pre-processing framework, tone/texture controls, plain-background
+replacement, palette reduction, attribute-grid alignment optimisation and optional
+local subject segmentation.
