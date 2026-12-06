@@ -1,0 +1,28 @@
+# Local settings, private images and generated output
+/converter_settings.json
+/converter_settings.json.tmp
+/Input/*
+!/Input/.gitkeep
+/Output/*
+!/Output/.gitkeep
+/examples/
+*.png
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+*.bmp
+*.gif
+*.webp
+*.tif
+*.tiff
+*.sna
+*.scr
+
+# Local backups and Python caches
+*.bak
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
