@@ -1,7 +1,7 @@
 # Roadmap
 
 **Raster multicolour 8x2 is implemented. Gigascreen is next**, followed by Stellar
-mode experiments, bulk conversion and pre-processing. Multicolour includes working
+mode experiments, bulk conversion, SNA slideshows and pre-processing. Multicolour includes working
 48K/128K PAL SNA viewers and developer packs; the other items remain planned.
 
 ## 1. Implemented: raster multicolour 8x2 snapshot pictures
@@ -64,7 +64,24 @@ Research: [ZX-image formats](https://github.com/moroz1999/zx-image).
 The CLI already accepts multiple files and wildcard patterns. This adds a dedicated
 folder workflow to the desktop interface. Track it in [issue #1](https://github.com/stevegr74/SpectrumImageConverter/issues/1).
 
-## 5. Shared pre-processing pipeline and preview
+## 5. Picture slideshow in a single SNA
+
+Build on bulk image selection and the reusable snapshot viewer to package several
+converted pictures into one self-contained slideshow snapshot.
+
+- [ ] Select and reorder multiple images, reusing the conversion and framing settings.
+- [ ] Export a single runnable `.sna` containing the pictures and slideshow player.
+- [ ] Support automatic advance with an adjustable interval and manual next/previous controls.
+- [ ] Offer looping and pause/resume, with documented keyboard controls.
+- [ ] Calculate the picture capacity for the selected machine, viewer and display mode;
+      show memory usage and report when the selection will not fit.
+- [ ] Start with standard screens, then assess multicolour and temporal modes against
+      their bank, memory and timing requirements; show supported combinations clearly.
+- [ ] Include a developer pack with picture data, player source, memory layout,
+      controls and reproducible build instructions.
+- [ ] Validate ordering, timing, wraparound and every picture by executing the snapshot.
+
+## 6. Shared pre-processing pipeline and preview
 
 Build this foundation before adding individual adjustments, so every control uses
 the same path in the preview, export and bulk conversion.
@@ -77,7 +94,7 @@ the same path in the preview, export and bulk conversion.
 - [ ] Save reusable settings and apply them consistently during bulk conversion.
 - [ ] Include all effective processing settings in preview/cache keys.
 
-## 6. Tone, texture and detail controls
+## 7. Tone, texture and detail controls
 
 These lightweight operations should work without a downloaded model.
 
@@ -89,7 +106,7 @@ These lightweight operations should work without a downloaded model.
 - [ ] Provide gentle defaults, individual bypass controls and immediate comparison
       with the unprocessed image.
 
-## 7. Plain-background removal and replacement
+## 8. Plain-background removal and replacement
 
 Start with the white-background studio photographs before tackling complex scenes.
 
@@ -99,7 +116,7 @@ Start with the white-background studio photographs before tackling complex scene
 - [ ] Protect light clothing, skin highlights and subject edges from broad removal.
 - [ ] Keep source files untouched and make the operation independently reversible.
 
-## 8. Controlled colour-palette reduction
+## 9. Controlled colour-palette reduction
 
 - [ ] Add optional colour reduction with a configurable number of colours.
 - [ ] Compare source-adaptive quantisation with Spectrum-aware palette reduction.
@@ -108,7 +125,7 @@ Start with the white-background studio photographs before tackling complex scene
 - [ ] Honour the selected display mode's colour constraints; reducing the global
       palette does not remove standard SCR's two-colours-per-8x8-cell restriction.
 
-## 9. Optimise alignment for the Spectrum attribute grid
+## 10. Optimise alignment for the Spectrum attribute grid
 
 Add alignment after pre-processing can produce a stable target image. Search for
 small framing changes that reduce colour clash while retaining the intended picture.
@@ -129,7 +146,7 @@ small framing changes that reduce colour clash while retaining the intended pict
 Curved and diagonal edges will still cross attribute cells. Alignment should reduce
 avoidable clashes, rather than promise to eliminate them.
 
-## 10. Optional local subject segmentation
+## 11. Optional local subject segmentation
 
 Extend the existing background-mask workflow to complicated scenes. Palette reduction
 and alignment already consume that mask, so they do not depend on installing a model.
