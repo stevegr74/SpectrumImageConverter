@@ -100,9 +100,10 @@ python -m unittest discover -s tests -v
 Tests use generated pixels and temporary settings directories, with no private
 photographs or saved image fixtures.
 
-## Next feature
+## Roadmap
 
-**Bulk folder conversion in the GUI** is next. The staged [roadmap](ROADMAP.md) then
-covers a shared pre-processing framework, tone/texture controls, plain-background
-replacement, palette reduction, attribute-grid alignment optimisation and optional
-local subject segmentation.
+The first planned display modes are **raster multicolour**, then **Gigascreen**.
+Later items cover Stellar mode, border pictures and optional ULAplus/HAM256 targets,
+followed by bulk folder conversion and staged pre-processing improvements.
+These are planned features. See [ROADMAP.md](ROADMAP.md) for the ordered work,
+viewer requirements and compatibility checks.
