@@ -20,8 +20,9 @@ if required. Conversion is entirely local once dependencies are installed.
 
 1. Open an image. The application remembers your input folder.
 2. Choose Portrait, Colour, Monochrome, or Colour + monochrome.
-   Select **Standard (8x8)** or **Multicolour (8x2)** in the separate Display mode
-   control. Multicolour also asks for the matching **48K PAL** or **128K PAL** target.
+   Under **Conversion**, choose an **Output mode**: **Standard (8x8)** or
+   **Raster Multicolour (8x2)**. Multicolour also asks for the matching
+   **48K PAL** or **128K PAL** target.
 3. Choose Crop to fill, Fit whole image, Stretch to fill, or a manual crop matching
    the selected display area.
 4. Enable Auto update preview, or turn it off to use Update preview / F5.
@@ -36,7 +37,10 @@ independent of the Automatic portrait look, which can also be previewed manually
 
 Previews and exports run in the background. Unavailable controls are hidden or
 disabled. Ctrl+O opens an image. In Colour + monochrome mode, choose which version
-to preview; both versions are exported.
+to preview; both versions are exported. The Machine setting applies only to
+Raster Multicolour, Portrait look only to Portrait, and dithering strength is
+disabled when dithering is None. Manual crop disables the automatic framing selector.
+The controls panel scrolls on smaller windows; the export action stays visible.
 
 ## Multicolour display mode
 
@@ -46,8 +50,11 @@ The picture area is **256x184**; the top eight lines of the 256x192 screen are
 reserved and black. Crop/contain/stretch and manual crop use the active picture's
 aspect ratio so the image is not squeezed to make room for the reserved lines.
 
-The Portrait look controls colour processing independently of Display mode.
+The Portrait look controls colour processing independently of Output mode.
 Automatic compares the eight looks using the selected mode's actual rendering.
+Raster portrait conversion compares continuous error diffusion with ordered
+dithering and deterministically chooses the closer rendering. Diffusion crosses
+8x2 cell boundaries while each pixel still uses its cell's legal colour pair.
 Standard mode retains its original output and always writes 48K SNA files.
 
 Multicolour exports for each version are:

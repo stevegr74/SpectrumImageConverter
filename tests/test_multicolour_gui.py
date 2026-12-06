@@ -40,10 +40,18 @@ class MulticolourGuiTests(unittest.TestCase):
                 root.withdraw()
                 widgets = tree(root)
                 combos = [w for w in widgets if w.winfo_class() == 'TCombobox']
-                display = next(w for w in combos if 'Multicolour (8x2)' in w['values'])
+                display = next(w for w in combos if 'Raster Multicolour (8x2)' in w['values'])
                 machine = next(w for w in combos if '128K PAL' in w['values'])
                 look = next(w for w in combos if 'Automatic (most accurate)' in w['values'])
                 mode = next(w for w in combos if 'Portrait' in w['values'])
+                dither = next(w for w in combos if 'Floyd-Steinberg' in w['values'])
+                fit = next(w for w in combos if 'Crop to fill' in w['values'])
+                preview_choice = next(w for w in combos if tuple(w['values']) == ('Colour', 'Monochrome'))
+                scales = [w for w in widgets if w.winfo_class() == 'TScale']
+                # Output format and conversion style share the Conversion section.
+                self.assertEqual(display.master.master, mode.master)
+                self.assertTrue(any(w.winfo_class() == 'TLabel' and w['text'] == 'Output mode'
+                                    for w in widgets))
                 buttons = {w['text']: w for w in widgets if w.winfo_class() == 'TButton'}
                 checks = {w['text']: w for w in widgets if w.winfo_class() == 'TCheckbutton'}
                 export_button = buttons['Export .SNA + .SCR + PNG']
@@ -77,9 +85,15 @@ class MulticolourGuiTests(unittest.TestCase):
 
                 def native_ready():
                     self.assertEqual(machine.winfo_manager(), 'grid')
+                    self.assertEqual(str(machine['state']), 'readonly')
+                    self.assertEqual(str(dither['state']), 'disabled')
+                    self.assertTrue(all(str(w['state']) == 'disabled' for w in scales))
+                    self.assertEqual(str(preview_choice['state']), 'disabled')
+                    self.assertEqual(str(buttons['Update preview']['state']), 'disabled')
                     machine.set('128K PAL')
                     self.assertIn('Preview up to date', texts())
                     checks['Manual crop'].invoke()
+                    self.assertEqual(str(fit['state']), 'disabled')
                     buttons['Reset'].invoke()
                     checks['Auto update preview'].invoke()
                     self.assertEqual(str(buttons['Update preview']['state']), 'normal')
@@ -116,21 +130,46 @@ class MulticolourGuiTests(unittest.TestCase):
                         self.assertEqual(tuple(root.tk.call(photo, 'get', x, y)), preview.getpixel((x, y)))
                     # Standard mode hides the machine setting and restores its export label.
                     display.set('Standard (8x8)')
-                    self.assertEqual(machine.winfo_manager(), '')
+                    self.assertEqual(machine.master.winfo_manager(), '')
+                    self.assertEqual(str(machine['state']), 'disabled')
                     self.assertEqual(export_button['text'], 'Export .SNA + .SCR + PNG')
                     mode.set('Colour')
+                    self.assertEqual(str(look['state']), 'disabled')
+                    self.assertEqual(str(dither['state']), 'readonly')
+                    self.assertTrue(all(str(w['state']) == 'normal' for w in scales))
+                    dither.set('None')
+                    self.assertEqual(str(scales[0]['state']), 'disabled')
+                    dither.set('Floyd-Steinberg')
+                    mode.set('Colour + monochrome')
+                    self.assertEqual(str(preview_choice['state']), 'readonly')
+                    mode.set('Monochrome')
+                    self.assertEqual(str(preview_choice['state']), 'disabled')
+                    root.deiconify()
                     root.geometry('1060x700')
-                    root.update_idletasks()
+                    root.update()
                     self.assertLess(export_button.winfo_rooty()+export_button.winfo_height(),
                                     root.winfo_rooty()+root.winfo_height())
+                    controls_canvas = next(w for w in widgets if w.winfo_class() == 'Canvas'
+                                           and any(w.type(i) == 'window' for i in w.find_all()))
+                    sidebar = controls_canvas.winfo_children()[0]
+                    self.assertGreater(sidebar.winfo_reqheight(), controls_canvas.winfo_height())
+                    # Scrolling over a combo must scroll the panel, not change its value.
+                    mode.event_generate('<MouseWheel>', delta=-120)
+                    self.assertEqual(mode.get(), 'Monochrome')
+                    controls_canvas.yview_moveto(1)
+                    self.assertAlmostEqual(controls_canvas.yview()[1], 1)
+                    mode.set('Portrait')
+                    root.update_idletasks()
+                    self.assertEqual(controls_canvas.yview()[0], 0)
                     finished.append(True)
                     close()
 
                 root.report_callback_exception = fail
                 buttons['Open image...'].invoke()
-                self.assertEqual(machine.winfo_manager(), '')
+                self.assertEqual(machine.master.winfo_manager(), '')
+                self.assertEqual(str(machine['state']), 'disabled')
                 wait_for(lambda: 'Preview up to date' in texts(),
-                         lambda: (display.set('Multicolour (8x2)'),
+                         lambda: (display.set('Raster Multicolour (8x2)'),
                                   wait_for(lambda: 'Preview up to date' in texts(), native_ready)))
                 real_loop(root)
 

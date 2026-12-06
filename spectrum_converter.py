@@ -268,6 +268,8 @@ def convert_portrait(im, preset='photo', display_mode='standard'):
         preview.info['portrait_choice'] = im.info['portrait_choice']
         preview.info['portrait_scores'] = im.info['portrait_scores']
         return screen, preview
+    if display_mode == 'multicolour' and preset != 'mono-detail':
+        return convert_multicolour_portrait(im, warm_tones=preset == 'studio')
     if preset == 'photo':
         return colour(im, 'Floyd-Steinberg', 1.0, mixture=0.5,
                              chroma_penalty=0.04, serpentine=True, detail_weight=30.0)
@@ -284,12 +286,26 @@ def convert_portrait(im, preset='photo', display_mode='standard'):
     return colour(im, 'Floyd-Steinberg', 1.0)
 
 
+def convert_multicolour_portrait(im, warm_tones=False):
+    """Choose a deterministic 8x2 dither using the actual rendered image."""
+    best, best_score = None, float('inf')
+    for method in ('Floyd-Steinberg', 'Bayer 4x4'):
+        screen, preview = convert_color(im, method, 1.0, mixture=1.0,
+                                        chroma_penalty=.04, serpentine=True,
+                                        warm_tones=warm_tones, cell_height=2, y_start=8)
+        score = portrait_accuracy_score(im, preview)
+        if score < best_score:
+            preview.info['multicolour_dither'] = method
+            best, best_score = (screen, preview), score
+    return best
+
+
 def dist(c, p):
     # Weighted RGB error emphasizing green/luminance perception.
     return 3*(c[0]-p[0])**2 + 5*(c[1]-p[1])**2 + 2*(c[2]-p[2])**2
 
 
-@lru_cache(maxsize=2048)
+@lru_cache(maxsize=8192)
 def select_colour_pair(colors, mixture, chroma_penalty, detail_weight, warm_tones):
     distance = [[dist(c, p) for p in PALETTE] for c in colors]
     luminances = [.299*c[0]+.587*c[1]+.114*c[2] for c in colors]
@@ -357,7 +373,10 @@ def convert_color(im, dither='Bayer 4x4', strength=0.7, mixture=0.0, chroma_pena
             pcol = PALETTE[paper + (8 if bright else 0)]
             icol = PALETTE[ink + (8 if bright else 0)]
             attrs[cy*32+cx] = (bright<<6) | (paper<<3) | ink
-            # Dither error must not bleed into adjacent attribute cells.
+            # In raster mode diffuse continuously after all cell palettes are known.
+            if cell_height == 2 and dither in DIFFUSION:
+                continue
+            # Standard mode retains its original cell-local diffusion.
             work = [list(map(float, c)) for c in colors]
             for yy in range(cell_height):
                 y = y_start+cy*cell_height+yy
@@ -382,7 +401,28 @@ def convert_color(im, dither='Bayer 4x4', strength=0.7, mixture=0.0, chroma_pena
                                 j = ny*8+nx
                                 for k in range(3): work[j][k] += error[k]*weight
                 bitmap[spectrum_offset(cx,y)] = zbyte
+    if cell_height == 2 and dither in DIFFUSION:
+        work = [list(map(float, rgb)) for rgb in im.get_flattened_data()]
+        for y in range(y_start, HEIGHT):
+            direction = -1 if serpentine and y % 2 else 1
+            for x in (range(WIDTH-1, -1, -1) if direction < 0 else range(WIDTH)):
+                attr = attrs[((y-y_start)//2)*32+x//8]
+                bright = 8 if attr & 64 else 0
+                paper, ink = PALETTE[((attr >> 3) & 7)+bright], PALETTE[(attr & 7)+bright]
+                i = y*WIDTH+x
+                value = work[i]
+                bit = dist(value, ink) < dist(value, paper)
+                new = ink if bit else paper
+                preview[x, y] = new
+                if bit:
+                    bitmap[spectrum_offset(x//8, y)] |= 128 >> (x % 8)
+                for dx, dy, weight in DIFFUSION[dither]:
+                    nx, ny = x+dx*direction, y+dy
+                    if 0 <= nx < WIDTH and ny < HEIGHT:
+                        for k in range(3):
+                            work[ny*WIDTH+nx][k] += strength*(value[k]-new[k])*weight
     return bytes(bitmap+attrs), out
+
 
 def spectrum_offset(xbyte, y):
     return ((y & 0xC0)<<5) | ((y & 0x07)<<8) | ((y & 0x38)<<2) | xbyte
@@ -516,6 +556,9 @@ def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
             stem += '_multicolour_' + machine
             effective_method = ('Atkinson' if chosen == 'mono-detail' else 'Floyd-Steinberg') if variant == 'portrait' else method
             effective_strength = (.7 if chosen.startswith('reference') else 1.0) if variant == 'portrait' else strength
+            if variant == 'portrait' and chosen != 'mono-detail':
+                effective_method = preview.info['multicolour_dither']
+                effective_strength = 1.0
             files = export_files(screen, preview, fallback, fallback_preview, machine,
                                  {'mode': variant, 'portrait_preset': portrait_preset if variant == 'portrait' else None,
                                   'automatic_choice': im.info.get('portrait_choice'),
@@ -602,7 +645,7 @@ def gui():
 
     modes = {'Portrait': 'portrait', 'Colour': 'color',
              'Monochrome': 'mono', 'Colour + monochrome': 'both'}
-    display_labels = {'Standard (8x8)': 'standard', 'Multicolour (8x2)': 'multicolour'}
+    display_labels = {'Standard (8x8)': 'standard', 'Raster Multicolour (8x2)': 'multicolour'}
     machine_labels = {'48K PAL': '48k', '128K PAL': '128k'}
     display = tk.StringVar(value='Standard (8x8)')
     machine_target = tk.StringVar(value='48K PAL')
@@ -670,12 +713,13 @@ def gui():
 
     def update_controls():
         native = display_labels[display.get()] == 'multicolour'
-        for widget in (machine_label, machine_picker):
-            widget.grid() if native else widget.grid_remove()
-        display_hint.set('Powered by NIRVANA+ | Picture: 256 x 184 | Top 8 lines reserved | SNA + developer pack'
-                         if native else '256 x 192 | Two colours per 8 x 8 cell | Standard 48K SNA + SCR')
+        target_frame.grid() if native else target_frame.grid_remove()
+        set_enabled(machine_picker, native, True)
+        display_hint.set('Powered by NIRVANA+ | 256 x 184; top 8 lines reserved.'
+                         if native else '256 x 192; two colours per 8 x 8 cell.')
         export_button.configure(text='Export SNA + developer pack' if native else 'Export .SNA + .SCR + PNG')
         portrait = modes[mode.get()] == 'portrait'
+        set_enabled(preset_picker, portrait, True)
         if portrait:
             preset_frame.grid()
         else:
@@ -695,6 +739,7 @@ def gui():
         set_enabled(reset_button, image is not None and manual.get())
         set_enabled(update_button, image is not None and not exporting and not auto.get())
         set_enabled(export_button, image is not None and not exporting)
+        set_enabled(preview_picker, modes[mode.get()] == 'both', True)
         if modes[mode.get()] == 'both':
             preview_picker.grid()
         else:
@@ -979,17 +1024,46 @@ def gui():
     body.grid(row=1, column=0, sticky='nsew')
     body.columnconfigure(1, weight=1)
     body.rowconfigure(0, weight=1)
-    sidebar = ttk.Frame(body, style='Card.TFrame', padding=16, width=272)
-    sidebar.grid(row=0, column=0, sticky='ns', padx=(0,14))
+    controls_panel = ttk.Frame(body, style='Card.TFrame')
+    controls_panel.grid(row=0, column=0, sticky='ns', padx=(0,14))
+    controls_panel.rowconfigure(0, weight=1)
+    controls_canvas = tk.Canvas(controls_panel, bg='white', highlightthickness=0, width=300)
+    controls_canvas.grid(row=0, column=0, sticky='ns')
+    controls_scrollbar = ttk.Scrollbar(controls_panel, orient='vertical', command=controls_canvas.yview)
+    controls_scrollbar.grid(row=0, column=1, sticky='ns')
+    controls_canvas.configure(yscrollcommand=controls_scrollbar.set)
+    sidebar = ttk.Frame(controls_canvas, style='Card.TFrame', padding=16)
+    sidebar_window = controls_canvas.create_window(0, 0, window=sidebar, anchor='nw')
+    def resize_controls(event=None):
+        controls_canvas.itemconfigure(sidebar_window, width=controls_canvas.winfo_width())
+        controls_canvas.configure(scrollregion=controls_canvas.bbox('all'))
+        if sidebar.winfo_reqheight() > controls_canvas.winfo_height():
+            controls_scrollbar.grid()
+        else:
+            controls_scrollbar.grid_remove()
+            controls_canvas.yview_moveto(0)
+    sidebar.bind('<Configure>', resize_controls)
+    controls_canvas.bind('<Configure>', resize_controls)
+
+    def scroll_controls(event):
+        widget = event.widget
+        while widget is not None:
+            if widget == controls_panel:
+                if sidebar.winfo_reqheight() > controls_canvas.winfo_height():
+                    controls_canvas.yview_scroll(-int(event.delta/120), 'units')
+                return 'break'
+            widget = getattr(widget, 'master', None)
+    root.bind('<MouseWheel>', scroll_controls)
     sidebar.columnconfigure(0, weight=1)
     ttk.Label(sidebar, text='Conversion', style='Section.TLabel').grid(row=0, column=0, sticky='w')
     conversion_pickers = ttk.Frame(sidebar, style='Card.TFrame')
     conversion_pickers.grid(row=1, column=0, sticky='ew', pady=(9,6))
     conversion_pickers.columnconfigure(0, weight=1)
     mode_picker = ttk.Combobox(conversion_pickers, textvariable=mode, values=tuple(modes), state='readonly', width=26)
-    mode_picker.grid(row=0, column=0, sticky='ew')
+    mode_picker.grid(row=3, column=0, sticky='ew')
+    ttk.Label(conversion_pickers, text='Conversion style', style='Card.TLabel').grid(row=2, column=0, sticky='w', pady=(10,4))
     preset_frame = ttk.Frame(conversion_pickers, style='Card.TFrame')
-    preset_frame.grid(row=1, column=0, sticky='ew', pady=(10,0))
+    preset_frame.grid(row=4, column=0, sticky='ew', pady=(10,0))
     preset_frame.columnconfigure(0, weight=1)
     ttk.Label(preset_frame, text='Portrait look', style='Card.TLabel').grid(row=0, column=0, sticky='w', pady=(0,4))
     preset_picker = ttk.Combobox(preset_frame, textvariable=portrait_preset, values=tuple(preset_labels), state='readonly', width=26)
@@ -1034,16 +1108,19 @@ def gui():
     images.grid(row=0, column=1, sticky='nsew')
     images.columnconfigure((0,1), weight=1, uniform='images')
     images.rowconfigure(1, weight=1)
-    display_bar = ttk.Frame(images, style='Card.TFrame', padding=12)
-    display_bar.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0,12))
-    ttk.Label(display_bar, text='Display mode', style='Card.TLabel').grid(row=0, column=0, sticky='w', padx=(0,8))
-    display_picker = ttk.Combobox(display_bar, textvariable=display, values=tuple(display_labels), state='readonly', width=21)
-    display_picker.grid(row=0, column=1, sticky='w')
-    machine_label = ttk.Label(display_bar, text='Machine', style='Card.TLabel')
-    machine_label.grid(row=0, column=2, padx=(18,8))
-    machine_picker = ttk.Combobox(display_bar, textvariable=machine_target, values=tuple(machine_labels), state='readonly', width=12)
-    machine_picker.grid(row=0, column=3, sticky='w')
-    ttk.Label(display_bar, textvariable=display_hint, style='Muted.TLabel', wraplength=700).grid(row=1, column=0, columnspan=4, sticky='w', pady=(8,0))
+    output_frame = ttk.Frame(conversion_pickers, style='Card.TFrame')
+    output_frame.grid(row=0, column=0, sticky='ew')
+    output_frame.columnconfigure(0, weight=1)
+    ttk.Label(output_frame, text='Output mode', style='Card.TLabel').grid(row=0, column=0, sticky='w', pady=(0,4))
+    display_picker = ttk.Combobox(output_frame, textvariable=display, values=tuple(display_labels), state='readonly', width=26)
+    display_picker.grid(row=1, column=0, sticky='ew')
+    target_frame = ttk.Frame(output_frame, style='Card.TFrame')
+    target_frame.grid(row=2, column=0, sticky='ew', pady=(8,0))
+    machine_label = ttk.Label(target_frame, text='Machine', style='Card.TLabel')
+    machine_label.grid(row=0, column=0, sticky='w', padx=(0,8))
+    machine_picker = ttk.Combobox(target_frame, textvariable=machine_target, values=tuple(machine_labels), state='readonly', width=12)
+    machine_picker.grid(row=0, column=1, sticky='w')
+    ttk.Label(output_frame, textvariable=display_hint, style='Muted.TLabel', wraplength=240).grid(row=3, column=0, sticky='w', pady=(6,0))
     source_panel = ttk.Frame(images, style='Card.TFrame', padding=12)
     source_panel.grid(row=1, column=0, sticky='nsew', padx=(0,7))
     source_panel.columnconfigure(0, weight=1)
@@ -1086,6 +1163,8 @@ def gui():
     preview_canvas.bind('<Configure>', draw_preview)
     for variable in (mode, fit, dither, strength, contrast, manual, preview_style, portrait_preset):
         variable.trace_add('write', settings_changed)
+    for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker):
+        picker.bind('<MouseWheel>', scroll_controls)
     display.trace_add('write', display_changed)
     machine_target.trace_add('write', lambda *args: update_controls())
     root.bind('<Control-o>', lambda event: open_image())

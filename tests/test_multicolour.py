@@ -54,6 +54,33 @@ class MulticolourTests(unittest.TestCase):
         _, fallback = converter.convert_color(prepared, 'None', 1)
         self.assertGreater(sum(ImageStat.Stat(ImageChops.difference(fallback, preview)).mean), 0)
 
+    def test_raster_portrait_dither_quality_and_legal_pixels(self):
+        # Synthetic tone/colour ramps expose short-cell diffusion bias.
+        source = Image.new('RGB', (256, 192))
+        pixels = source.load()
+        for y in range(8, 192):
+            for x in range(256):
+                pixels[x, y] = (40+x*180//255, 35+x*150//255, 30+x*110//255)
+        candidates = []
+        for method in ('Floyd-Steinberg', 'Bayer 4x4'):
+            candidate = converter.convert_color(source, method, 1, mixture=1,
+                                               chroma_penalty=.04, serpentine=True,
+                                               cell_height=2, y_start=8)
+            candidates.append((converter.portrait_accuracy_score(source, candidate[1]), method, candidate))
+        score, method, (expected, expected_preview) = min(candidates, key=lambda row: row[0])
+        screen, preview = converter.convert_multicolour_portrait(source)
+        self.assertEqual(screen, expected)
+        self.assertEqual(preview.tobytes(), expected_preview.tobytes())
+        self.assertEqual(preview.info['multicolour_dither'], method)
+        self.assertLess(score, 12)
+        for _, _, (data, rendered) in candidates:
+            for y in range(8, 192):
+                for x in range(256):
+                    attr = data[6144+((y-8)//2)*32+x//8]
+                    bit = data[converter.spectrum_offset(x//8, y)] & (128 >> (x % 8))
+                    colour = (attr & 7) if bit else ((attr >> 3) & 7)
+                    self.assertEqual(rendered.getpixel((x, y)), converter.PALETTE[colour+(8 if attr & 64 else 0)])
+
     def test_snapshot_machine_layouts(self):
         bitmap, attributes = bytes(6144), bytes([0x47])*2944
         for target, size in (('48k', 49179), ('128k', 131103)):
