@@ -1,8 +1,7 @@
 # Roadmap
 
-The first priorities are **raster multicolour**, then **Gigascreen**. Other display
-techniques follow before bulk conversion and pre-processing. Enhanced-hardware
-modes are separate optional targets, not capabilities of a stock Spectrum.
+The first priorities are **raster multicolour**, then **Gigascreen**, followed by
+Stellar mode experiments, bulk conversion and pre-processing.
 These are planned changes; current exports remain standard 48K SNA/SCR.
 
 ## 1. Next: raster multicolour snapshot pictures
@@ -48,33 +47,7 @@ frames as Gigascreen does.
 
 Research: [ZX-image formats](https://github.com/moroz1999/zx-image).
 
-## 4. Border pictures
-
-Extend backgrounds or decorative artwork into the border using timed colour writes.
-
-- [ ] Reuse the viewer timing framework for border-colour events.
-- [ ] Define supported visible area and achievable colour-change granularity.
-- [ ] Preview the border and expose the required machine/timing profile.
-- [ ] Package border playback in the SNA and test it alongside main-screen rendering.
-- [ ] Explain the border's coarse detail limits rather than treating it as extra bitmap pixels.
-
-Research: [border formats and constraints](https://github.com/Bedazzle/SpectraLab/blob/main/ZX_SPECTRUM_GRAPHICS_GUIDE.md).
-
-## 5. Optional enhanced-hardware targets: ULAplus / HAM256
-
-A snapshot alone cannot add enhanced ULA capabilities to an ordinary Spectrum.
-
-- [ ] Define supported enhanced hardware/emulators and confirm their capabilities.
-- [ ] Add ULAplus palette-aware conversion and preview before attempting HAM256.
-- [ ] Initialise palette/mode registers in viewer code after snapshot restore.
-- [ ] Account for snapshot-format limitations when saving enhanced device state.
-- [ ] Investigate HAM256 raster palette changes once ULAplus playback is reliable.
-- [ ] Keep standard outputs available and label enhanced requirements clearly.
-
-Research: [ULAplus specification](https://zxdesign.itch.io/ulaplus),
-[Image2ULAPlus / HAM256](https://worldofspectrum.net/zx-modules/83/index.html).
-
-## 6. Bulk folder conversion
+## 4. Bulk folder conversion
 
 - [ ] Add a GUI action to convert an entire input folder.
 - [ ] Select the source folder and destination once.
@@ -87,7 +60,7 @@ Research: [ULAplus specification](https://zxdesign.itch.io/ulaplus),
 The CLI already accepts multiple files and wildcard patterns. This adds a dedicated
 folder workflow to the desktop interface. Track it in [issue #1](https://github.com/stevegr74/SpectrumImageConverter/issues/1).
 
-## 7. Shared pre-processing pipeline and preview
+## 5. Shared pre-processing pipeline and preview
 
 Build this foundation before adding individual adjustments, so every control uses
 the same path in the preview, export and bulk conversion.
@@ -100,7 +73,7 @@ the same path in the preview, export and bulk conversion.
 - [ ] Save reusable settings and apply them consistently during bulk conversion.
 - [ ] Include all effective processing settings in preview/cache keys.
 
-## 8. Tone, texture and detail controls
+## 6. Tone, texture and detail controls
 
 These lightweight operations should work without a downloaded model.
 
@@ -112,7 +85,7 @@ These lightweight operations should work without a downloaded model.
 - [ ] Provide gentle defaults, individual bypass controls and immediate comparison
       with the unprocessed image.
 
-## 9. Plain-background removal and replacement
+## 7. Plain-background removal and replacement
 
 Start with the white-background studio photographs before tackling complex scenes.
 
@@ -122,7 +95,7 @@ Start with the white-background studio photographs before tackling complex scene
 - [ ] Protect light clothing, skin highlights and subject edges from broad removal.
 - [ ] Keep source files untouched and make the operation independently reversible.
 
-## 10. Controlled colour-palette reduction
+## 8. Controlled colour-palette reduction
 
 - [ ] Add optional colour reduction with a configurable number of colours.
 - [ ] Compare source-adaptive quantisation with Spectrum-aware palette reduction.
@@ -131,7 +104,7 @@ Start with the white-background studio photographs before tackling complex scene
 - [ ] Honour the selected display mode's colour constraints; reducing the global
       palette does not remove standard SCR's two-colours-per-8x8-cell restriction.
 
-## 11. Optimise alignment for the Spectrum attribute grid
+## 9. Optimise alignment for the Spectrum attribute grid
 
 Add alignment after pre-processing can produce a stable target image. Search for
 small framing changes that reduce colour clash while retaining the intended picture.
@@ -152,7 +125,7 @@ small framing changes that reduce colour clash while retaining the intended pict
 Curved and diagonal edges will still cross attribute cells. Alignment should reduce
 avoidable clashes, rather than promise to eliminate them.
 
-## 12. Optional local subject segmentation
+## 10. Optional local subject segmentation
 
 Extend the existing background-mask workflow to complicated scenes. Palette reduction
 and alignment already consume that mask, so they do not depend on installing a model.
@@ -163,6 +136,16 @@ and alignment already consume that mask, so they do not depend on installing a m
 - [ ] Preview the mask and provide edge refinement for hair and difficult boundaries.
 - [ ] Keep basic conversion usable without the model and provide clear fallback behaviour.
 - [ ] Use a reproducible inference configuration and verify the model's distribution terms.
+
+## Developer exports required for each special display mode
+
+- [ ] Supply a runnable SNA, an appropriate static/animated preview and a developer ZIP.
+- [ ] Include documented raw bitmap, attribute and frame data appropriate to the mode.
+- [ ] Include Z80 viewer/initialisation source, a reproducible build command and a minimal example.
+- [ ] Document memory layout, bank allocation, stack requirements and reserved addresses.
+- [ ] Explain supported machines, timing assumptions, interrupt handling and start/stop procedures.
+- [ ] State CPU usage and whether music, input handling or gameplay can run alongside the viewer.
+- [ ] Include licences and attribution for bundled engines, code and assets.
 
 ## Pipeline integration and acceptance checks
 

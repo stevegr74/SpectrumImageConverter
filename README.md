@@ -103,7 +103,8 @@ photographs or saved image fixtures.
 ## Roadmap
 
 The first planned display modes are **raster multicolour**, then **Gigascreen**.
-Later items cover Stellar mode, border pictures and optional ULAplus/HAM256 targets,
-followed by bulk folder conversion and staged pre-processing improvements.
+Stellar mode follows, then bulk folder conversion and staged pre-processing improvements.
+Each special display mode is planned to include a developer export pack with image
+data, Z80 viewer source, an example and integration instructions alongside its SNA.
 These are planned features. See [ROADMAP.md](ROADMAP.md) for the ordered work,
 viewer requirements and compatibility checks.
