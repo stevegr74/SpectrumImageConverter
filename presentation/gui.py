@@ -48,7 +48,7 @@ def gui(api=None):
 
     modes = {'Portrait': 'portrait', 'Colour': 'color',
              'Monochrome': 'mono', 'Colour + monochrome': 'both'}
-    display_labels = {'Standard (8x8)': 'standard', 'Raster Multicolour (8x2)': 'multicolour'}
+    display_labels = {'Standard (8x8)': 'standard', 'Raster Multicolour (8x2)': 'multicolour', 'Gigascreen (128K)': 'gigascreen'}
     machine_labels = {'48K PAL': '48k', '128K PAL': '128k'}
     display = tk.StringVar(value='Standard (8x8)')
     machine_target = tk.StringVar(value='48K PAL')
@@ -63,6 +63,10 @@ def gui(api=None):
     focus_hint = tk.StringVar(value='No detail region selected.')
     photo_focus = None
     focus_drag = None
+    giga_tradeoff = tk.StringVar(value='Balanced')
+    giga_view = tk.StringVar(value='Blended estimate')
+    giga_levels = {'More colours':0.0, 'Balanced':.06, 'Less flicker':.3}
+    giga_phase = 0
     display_hint = tk.StringVar()
     fits = {'Crop to fill': 'crop', 'Fit whole image': 'contain', 'Stretch to fill': 'stretch'}
     mode = tk.StringVar(value='Portrait')
@@ -113,35 +117,48 @@ def gui(api=None):
         return tuple(round(v) for v in crop) if manual.get() and crop else None
 
     def photo_settings():
-        if modes[mode.get()] != 'portrait' or preset_labels[portrait_preset.get()] != 'perceptual':
+        if display_labels[display.get()] == 'gigascreen' or modes[mode.get()] != 'portrait' or preset_labels[portrait_preset.get()] != 'perceptual':
             return None
         return api.PhotoOptions(metric='lab' if photo_metric.get().startswith('Lab') else 'rgb',
             edge_aware=photo_edge.get(), denoise=photo_denoise.get(), detail=photo_detail.get(),
             neighbourhood=photo_neighbours.get(), linear_light=photo_linear.get(), focus_box=photo_focus)
 
+    def giga_settings():
+        return api.GigascreenOptions(giga_levels[giga_tradeoff.get()]) if display_labels[display.get()] == 'gigascreen' else None
+
     def settings():
         return (modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
-                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()], photo_settings())
+                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()], photo_settings(), giga_settings())
 
     def render(im, values):
-        variant, framing, adjustment, method, amount, box, which, look, screen_mode, photo_options = values
-        prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode, photo_options)
+        variant, framing, adjustment, method, amount, box, which, look, screen_mode, photo_options, giga_options = values
+        prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode, photo_options, giga_options)
         selected = ('mono' if which == 'Monochrome' else 'color') if variant == 'both' else variant
-        return render_prepared(prepared, selected, method, amount, look, screen_mode)[1]
+        return render_prepared(prepared, selected, method, amount, look, screen_mode, giga_options)[1]
 
     def set_enabled(widget, enabled, readonly=False):
         widget.configure(state=('readonly' if readonly else 'normal') if enabled else 'disabled')
 
     def update_controls():
         native = display_labels[display.get()] == 'multicolour'
-        target_frame.grid() if native else target_frame.grid_remove()
+        giga = display_labels[display.get()] == 'gigascreen'
+        target_frame.grid() if native or giga else target_frame.grid_remove()
+        machine_picker.grid() if native else machine_picker.grid_remove()
+        giga_machine_label.grid() if giga else giga_machine_label.grid_remove()
         set_enabled(machine_picker, native, True)
-        display_hint.set('Powered by NIRVANA+ | 256 x 184; top 8 lines reserved.'
-                         if native else '256 x 192; two colours per 8 x 8 cell.')
-        export_button.configure(text='Export SNA + developer pack' if native else 'Export .SNA + .SCR + PNG')
+        giga_controls.grid() if giga else giga_controls.grid_remove()
+        set_enabled(giga_tradeoff_picker, giga, True)
+        giga_preview_picker.grid() if giga else giga_preview_picker.grid_remove()
+        set_enabled(giga_preview_picker, giga, True)
+        preset_picker.configure(values=tuple(label for label,key in preset_labels.items()
+                                             if not (giga and key == 'perceptual')))
+        display_hint.set('128K PAL | 256 x 192 | Alternating frames can visibly flicker.' if giga
+                         else 'Powered by NIRVANA+ | 256 x 184; top 8 lines reserved.' if native
+                         else '256 x 192; two colours per 8 x 8 cell.')
+        export_button.configure(text='Export SNA + developer pack' if native or giga else 'Export .SNA + .SCR + PNG')
         portrait = modes[mode.get()] == 'portrait'
         photo_detail_text.set(f'Detail enhancement: {photo_detail.get():.2f}')
-        perceptual = portrait and preset_labels[portrait_preset.get()] == 'perceptual'
+        perceptual = not giga and portrait and preset_labels[portrait_preset.get()] == 'perceptual'
         photo_frame.grid() if perceptual else photo_frame.grid_remove()
         for widget in photo_widgets:
             set_enabled(widget, perceptual, widget.winfo_class() == 'TCombobox')
@@ -215,7 +232,16 @@ def gui(api=None):
                                        fill='#91a0b6', font=('Segoe UI', 13), justify='center')
             return
         factor = max(0.1, min(4, max(1,w-20)/WIDTH, max(1,h-20)/HEIGHT))
-        preview_photo = ImageTk.PhotoImage(preview_image.resize(
+        shown = preview_image
+        frames = preview_image.info.get('_gigascreen_frames')
+        if display_labels[display.get()] == 'gigascreen' and frames:
+            if giga_view.get() == 'Frame A':
+                shown = frames[0]
+            elif giga_view.get() == 'Frame B':
+                shown = frames[1]
+            elif giga_view.get() == 'Alternating frames':
+                shown = frames[giga_phase]
+        preview_photo = ImageTk.PhotoImage(shown.resize(
             (max(1,round(WIDTH*factor)), max(1,round(HEIGHT*factor))), Image.Resampling.NEAREST))
         preview_canvas.create_image(w/2, h/2, image=preview_photo)
         if photo_focus and photo_settings() is not None:
@@ -223,6 +249,16 @@ def gui(api=None):
             ox, oy = (w-WIDTH*factor)/2, (h-HEIGHT*factor)/2
             preview_canvas.create_rectangle(ox+left*factor, oy+top*factor,
                 ox+right*factor, oy+bottom*factor, outline='#47ee9d', width=2)
+
+    def animate_gigascreen():
+        nonlocal giga_phase
+        if closed:
+            return
+        if (display_labels[display.get()] == 'gigascreen' and giga_view.get() == 'Alternating frames'
+            and preview_image is not None and '_gigascreen_frames' in preview_image.info):
+            giga_phase ^= 1
+            draw_preview()
+        root.after(20, animate_gigascreen)
 
     def focus_position(event):
         if not mark_focus.get() or photo_settings() is None or preview_image is None:
@@ -297,6 +333,8 @@ def gui(api=None):
 
     def display_changed(*args):
         nonlocal crop
+        if display_labels[display.get()] == 'gigascreen' and preset_labels[portrait_preset.get()] == 'perceptual':
+            portrait_preset.set(PORTRAIT_PRESETS['photo'][0])
         if image is not None and crop is not None:
             x0,y0,x1,y1 = crop
             ratio = active_size()[0]/active_size()[1]
@@ -341,7 +379,9 @@ def gui(api=None):
                     preview_status.set('Automatic chose: ' + PORTRAIT_PRESETS[choice][0] if choice else 'Preview up to date')
                     if not exporting:
                         status.set(('Automatic selected ' + PORTRAIT_PRESETS[choice][0] + '. ' if choice else '')
-                                   + ('Ready to export multicolour SNA, IFL, previews and developer pack.'
+                                   + ('Ready to export 128K Gigascreen SNA, both frames and developer pack.'
+                                      if display_labels[display.get()] == 'gigascreen'
+                                      else 'Ready to export multicolour SNA, IFL, previews and developer pack.'
                                       if display_labels[display.get()] == 'multicolour'
                                       else 'Ready to export .SNA, .SCR and PNG files.'))
             except Exception as exc:
@@ -469,8 +509,9 @@ def gui(api=None):
             modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
             strength.get()/100, crop_box(), portrait_preset=preset_labels[portrait_preset.get()],
             display_mode=display_labels[display.get()],
-            machine=machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k',
-            photo_options=photo_settings())
+            machine=('128k' if display_labels[display.get()] == 'gigascreen' else
+                     machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k'),
+            photo_options=photo_settings(), gigascreen_options=giga_settings())
 
     def close():
         nonlocal closed, pending
@@ -612,7 +653,15 @@ def gui(api=None):
     machine_label.grid(row=0, column=0, sticky='w', padx=(0,8))
     machine_picker = ttk.Combobox(target_frame, textvariable=machine_target, values=tuple(machine_labels), state='readonly', width=12)
     machine_picker.grid(row=0, column=1, sticky='w')
+    giga_machine_label = ttk.Label(target_frame, text='128K PAL (required)', style='Card.TLabel')
+    giga_machine_label.grid(row=0, column=1, sticky='w')
     ttk.Label(output_frame, textvariable=display_hint, style='Muted.TLabel', wraplength=240).grid(row=3, column=0, sticky='w', pady=(6,0))
+    giga_controls = ttk.Frame(output_frame, style='Card.TFrame')
+    giga_controls.grid(row=4, column=0, sticky='ew', pady=(8,0))
+    ttk.Label(giga_controls, text='Colour / flicker trade-off', style='Card.TLabel').grid(row=0, column=0, sticky='w')
+    giga_tradeoff_picker = ttk.Combobox(giga_controls, textvariable=giga_tradeoff,
+        values=tuple(giga_levels), state='readonly', width=26)
+    giga_tradeoff_picker.grid(row=1, column=0, sticky='ew', pady=(4,0))
     source_panel = ttk.Frame(images, style='Card.TFrame', padding=12)
     source_panel.grid(row=1, column=0, sticky='nsew', padx=(0,7))
     source_panel.columnconfigure(0, weight=1)
@@ -631,6 +680,9 @@ def gui(api=None):
     ttk.Label(preview_header, text='Spectrum preview', style='Section.TLabel').grid(row=0, column=0, sticky='w')
     preview_picker = ttk.Combobox(preview_header, textvariable=preview_style, values=('Colour','Monochrome'), state='readonly', width=12)
     preview_picker.grid(row=0, column=1, padx=(8,0))
+    giga_preview_picker = ttk.Combobox(preview_header, textvariable=giga_view,
+        values=('Blended estimate','Alternating frames','Frame A','Frame B'), state='readonly', width=23)
+    giga_preview_picker.grid(row=1, column=0, columnspan=2, sticky='ew', pady=(6,0))
     preview_canvas = tk.Canvas(preview_panel, bg='#172235', highlightthickness=0, width=300, height=350)
     preview_canvas.grid(row=1, column=0, sticky='nsew')
     ttk.Label(preview_panel, textvariable=preview_status, style='Muted.TLabel').grid(row=2, column=0, sticky='w', pady=(8,0))
@@ -656,10 +708,11 @@ def gui(api=None):
     preview_canvas.bind('<ButtonPress-1>', focus_down)
     preview_canvas.bind('<ButtonRelease-1>', focus_up)
     for variable in (mode, fit, dither, strength, contrast, manual, preview_style, portrait_preset,
-                     photo_metric, photo_edge, photo_denoise, photo_detail, photo_neighbours, photo_linear):
+                     photo_metric, photo_edge, photo_denoise, photo_detail, photo_neighbours, photo_linear, giga_tradeoff):
         variable.trace_add('write', settings_changed)
-    for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker, photo_metric_picker):
+    for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker, photo_metric_picker, giga_tradeoff_picker):
         picker.bind('<MouseWheel>', scroll_controls)
+    giga_view.trace_add('write', lambda *args: draw_preview())
     display.trace_add('write', display_changed)
     machine_target.trace_add('write', lambda *args: update_controls())
     root.bind('<Control-o>', lambda event: open_image())
@@ -667,4 +720,5 @@ def gui(api=None):
     root.protocol('WM_DELETE_WINDOW', close)
     update_controls()
     root.after(60, poll)
+    root.after(20, animate_gigascreen)
     root.mainloop()

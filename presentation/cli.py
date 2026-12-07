@@ -9,7 +9,7 @@ def main(argv=None, api=None):
         from application import api
     convert, gui = api.convert, api.gui
     PORTRAIT_PRESETS, DISPLAY_MODES, DITHER_MODES = api.PORTRAIT_PRESETS, api.DISPLAY_MODES, api.DITHER_MODES
-    parser = argparse.ArgumentParser(description='Offline image to ZX Spectrum standard or multicolour snapshots and developer packs.')
+    parser = argparse.ArgumentParser(description='Offline image to ZX Spectrum standard, raster multicolour or Gigascreen snapshots and developer packs.')
     parser.add_argument('images', nargs='*', help='Input images; omit to start the GUI.')
     parser.add_argument('-o','--output', help='Output folder (default: alongside each input)')
     parser.add_argument('--mode', choices=('both','color','mono','portrait'), default='both')
@@ -17,9 +17,9 @@ def main(argv=None, api=None):
                         help='Portrait colour look (default: photo)')
     parser.add_argument('--fit', choices=('crop','contain','stretch'), default='crop')
     parser.add_argument('--display', '--display-mode', choices=DISPLAY_MODES, default='standard',
-                        help='Standard 8x8 or NIRVANA+ 8x2 multicolour display')
-    parser.add_argument('--machine', choices=('48k','128k'), default='48k',
-                        help='PAL multicolour target (standard snapshots are always 48k)')
+                        help='Standard 8x8, raster 8x2, or 128K temporal Gigascreen')
+    parser.add_argument('--machine', choices=('48k','128k'), default=None,
+                        help='PAL target (default: Gigascreen 128k, otherwise 48k)')
     parser.add_argument('--contrast', type=float, default=1.0)
     parser.add_argument('--no-dither', action='store_true')
     parser.add_argument('--dither', choices=DITHER_MODES, help='Dithering method')
@@ -33,7 +33,18 @@ def main(argv=None, api=None):
     parser.add_argument('--photo-linear-light', action='store_true')
     parser.add_argument('--focus-box', nargs=4, type=float, metavar=('LEFT','TOP','RIGHT','BOTTOM'),
                         help='Detail region in 256x192 output coordinates, for the perceptual look')
+    parser.add_argument('--gigascreen-flicker', type=float, help='Gigascreen temporal penalty, 0..1 (default .06)')
     args = parser.parse_args(argv)
+    gigascreen_options = None
+    if args.gigascreen_flicker is not None and args.display != 'gigascreen':
+        parser.error('--gigascreen-flicker requires --display gigascreen')
+    if args.display == 'gigascreen':
+        if args.portrait_preset == 'perceptual' and args.mode == 'portrait':
+            parser.error('Perceptual photo currently supports Standard and Raster Multicolour only')
+        try:
+            gigascreen_options = api.GigascreenOptions(.06 if args.gigascreen_flicker is None else args.gigascreen_flicker)
+        except ValueError as exc:
+            parser.error(str(exc))
     has_photo_options = (args.photo_metric is not None or args.photo_no_edge or args.photo_no_denoise
                          or args.photo_detail is not None or args.photo_no_neighbours
                          or args.photo_linear_light or args.focus_box is not None)
@@ -55,7 +66,7 @@ def main(argv=None, api=None):
     else:
         for item in (matched for pattern in args.images for matched in (glob.glob(pattern) or [pattern])):
             try:
-                for path in convert(item, args.output, args.mode, args.fit, args.contrast, 'None' if args.no_dither else args.dither, args.strength, args.crop_box, args.portrait_preset, args.display, args.machine, photo_options=photo_options):
+                for path in convert(item, args.output, args.mode, args.fit, args.contrast, 'None' if args.no_dither else args.dither, args.strength, args.crop_box, args.portrait_preset, args.display, args.machine, photo_options=photo_options, gigascreen_options=gigascreen_options):
                     print(path)
             except Exception as exc:
                 print(f'ERROR: {item}: {exc}', file=sys.stderr)

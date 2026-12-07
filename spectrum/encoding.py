@@ -2,7 +2,7 @@
 
 WIDTH, HEIGHT = 256, 192
 
-DISPLAY_MODES = ('standard', 'multicolour')
+DISPLAY_MODES = ('standard', 'multicolour', 'gigascreen')
 
 MULTICOLOUR_TOP = 8
 

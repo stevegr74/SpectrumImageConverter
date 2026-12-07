@@ -17,20 +17,29 @@ def multicolour_files(screen, preview, machine, context, fallback=None):
     return export_files(screen, preview, *fallback, machine, context)
 
 
+def gigascreen_files(screen, preview, machine, context, fallback=None):
+    from gigascreen import export_files
+    return export_files(screen, preview, machine, context, fallback)
+
+
 @dataclass(frozen=True)
 class ExportProvider:
     files: Callable
     needs_fallback: bool = False
 
+    targets: tuple = ('48k',)
+    name: str = ''
+
     def validate(self, machine):
-        if machine not in ('48k', '128k') or (not self.needs_fallback and machine != '48k'):
-            raise ValueError('Standard snapshots use 48k; multicolour supports 48k or 128k PAL')
+        if machine not in self.targets:
+            raise ValueError((self.name or 'standard')+' supports '+', '.join(self.targets)+' PAL only')
 
     def suffix(self, machine):
-        return '_multicolour_' + machine if self.needs_fallback else ''
+        return '_'+self.name+'_'+machine if self.name else ''
 
 
 EXPORTERS = {
     'standard': ExportProvider(standard_files),
-    'multicolour': ExportProvider(multicolour_files, needs_fallback=True),
+    'gigascreen': ExportProvider(gigascreen_files, needs_fallback=True, targets=('128k',), name='gigascreen'),
+    'multicolour': ExportProvider(multicolour_files, needs_fallback=True, targets=('48k','128k'), name='multicolour'),
 }

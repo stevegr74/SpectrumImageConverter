@@ -72,7 +72,7 @@ class MulticolourGuiTests(unittest.TestCase):
                 def wait_for(condition, action):
                     def poll():
                         try:
-                            if time.monotonic()-started > 45:
+                            if time.monotonic()-started > 90:
                                 raise AssertionError('GUI preview/export timed out')
                             if condition():
                                 action()
@@ -191,8 +191,54 @@ class MulticolourGuiTests(unittest.TestCase):
                     mode.set('Colour')
                     metric = next(w for w in combos if 'Weighted RGB' in w['values'])
                     self.assertEqual(str(metric['state']), 'disabled')
-                    finished.append(True)
-                    close()
+                    display.set('Gigascreen (128K)')
+                    self.assertEqual(str(machine['state']), 'disabled')
+                    self.assertEqual(machine.winfo_manager(), '')
+                    self.assertNotIn('Perceptual photo (experimental)', look['values'])
+                    tradeoff = next(w for w in combos if 'Less flicker' in w['values'])
+                    self.assertEqual(str(tradeoff['state']), 'readonly')
+                    tradeoff.set('Less flicker')
+                    buttons['Update preview'].invoke()
+                    wait_for(lambda: 'Preview up to date' in texts(), gigascreen_ready)
+
+                def gigascreen_ready():
+                    export_button.invoke()
+                    wait_for(lambda: len(dialogs) >= 3, gigascreen_exported)
+
+                def gigascreen_exported():
+                    self.assertEqual(exports[-1][1]['machine'], '128k')
+                    self.assertEqual(exports[-1][1]['gigascreen_options'].flicker_penalty, .3)
+                    archive = next(output.glob('*gigascreen*developer.zip'))
+                    view = next(w for w in combos if 'Blended estimate' in w['values'])
+                    canvas = next(w for w in widgets if w.winfo_class() == 'Canvas'
+                                  and len(w.find_all()) == 1 and w.type(w.find_all()[0]) == 'image')
+                    with zipfile.ZipFile(archive) as pack:
+                        manifest = json.loads(pack.read('manifest.json'))
+                        self.assertEqual(manifest['conversion']['gigascreen_options']['flicker_penalty'], .3)
+                        self.assertEqual(len(pack.read('picture.sna')), 131103)
+                        for label, name in (('Frame A','frame_a.png'),('Frame B','frame_b.png'),('Blended estimate','blended_estimate.png')):
+                            view.set(label)
+                            photo = canvas.itemcget(canvas.find_all()[0], 'image')
+                            size = (int(root.tk.call('image','width',photo)),int(root.tk.call('image','height',photo)))
+                            from io import BytesIO
+                            with Image.open(BytesIO(pack.read(name))) as image:
+                                expected = image.resize(size,Image.Resampling.NEAREST)
+                                for x,y in ((0,0),(40,30),(100,80)):
+                                    self.assertEqual(tuple(root.tk.call(photo,'get',x,y)),expected.getpixel((x,y)))
+                    view.set('Alternating frames')
+                    previous = canvas.itemcget(canvas.find_all()[0], 'image')
+                    def animated():
+                        try:
+                            self.assertNotEqual(canvas.itemcget(canvas.find_all()[0], 'image'),previous)
+                            display.set('Standard (8x8)')
+                            self.assertEqual(str(view['state']), 'disabled')
+                            self.assertEqual(str(next(w for w in combos if 'Less flicker' in w['values'])['state']), 'disabled')
+                            self.assertIn('Perceptual photo (experimental)',look['values'])
+                            finished.append(True)
+                        except BaseException as exc:
+                            failures.append(exc)
+                        close()
+                    root.after(70,animated)
 
                 root.report_callback_exception = fail
                 buttons['Open image...'].invoke()

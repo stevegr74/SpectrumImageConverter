@@ -10,10 +10,15 @@ from .colour import convert_color
 from .monochrome import convert_mono_display
 
 
-def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_mode='standard', photo_options=None):
+def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_mode='standard', photo_options=None, gigascreen_options=None):
     if preset not in PORTRAIT_PRESETS:
         raise ValueError('Unknown portrait preset: ' + str(preset))
     size = display_size(display_mode)
+    if display_mode == 'gigascreen':
+        from gigascreen.options import GigascreenOptions
+        gigascreen_options = gigascreen_options or GigascreenOptions()
+        if preset == 'perceptual':
+            raise ValueError('Perceptual photo currently supports Standard and Raster Multicolour only')
     framed, mask = frame_portrait(image, crop_box, fit, size)
     if display_mode == 'multicolour':
         canvas = Image.new('RGB', (WIDTH, HEIGHT))
@@ -27,9 +32,12 @@ def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_m
         from processing.photo import PhotoOptions, prepare_photo
         return prepare_photo(framed, photo_options or PhotoOptions(), mask)
     if preset != 'auto':
-        return grade_portrait(framed, mask, preset, low_resolution)
+        prepared = grade_portrait(framed, mask, preset, low_resolution)
+        if display_mode == 'gigascreen':
+            prepared.info['_gigascreen_options'] = gigascreen_options
+        return prepared
     chosen, screen, preview, prepared, scores = automatic_portrait_cached(
-        framed.tobytes(), mask.tobytes() if mask is not None else None, low_resolution, display_mode)
+        framed.tobytes(), mask.tobytes() if mask is not None else None, low_resolution, display_mode, gigascreen_options)
     prepared = prepared.copy()
     prepared.info['portrait_choice'] = chosen
     prepared.info['portrait_scores'] = dict(scores)
@@ -39,7 +47,7 @@ def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_m
 
 
 @lru_cache(maxsize=4)
-def automatic_portrait_cached(pixels, mask_pixels, low_resolution, display_mode='standard'):
+def automatic_portrait_cached(pixels, mask_pixels, low_resolution, display_mode='standard', gigascreen_options=None):
     source = Image.frombytes('RGB', (WIDTH, HEIGHT), pixels)
     mask = Image.frombytes('L', (WIDTH, HEIGHT), mask_pixels) if mask_pixels is not None else None
     best, best_score, scores = None, float('inf'), []
@@ -48,6 +56,8 @@ def automatic_portrait_cached(pixels, mask_pixels, low_resolution, display_mode=
             continue
         try:
             prepared = grade_portrait(source.copy(), mask, key, low_resolution)
+            if display_mode == 'gigascreen':
+                prepared.info['_gigascreen_options'] = gigascreen_options
             screen, preview = convert_portrait(prepared, key, display_mode)
         except (OSError, ValueError):
             # Reference grading is optional; automatic still works without it.
@@ -79,6 +89,13 @@ def convert_portrait(im, preset='photo', display_mode='standard'):
         preview.info['portrait_choice'] = im.info['portrait_choice']
         preview.info['portrait_scores'] = im.info['portrait_scores']
         return screen, preview
+    if display_mode == 'gigascreen':
+        if preset == 'perceptual':
+            raise ValueError('Perceptual photo currently supports Standard and Raster Multicolour only')
+        from gigascreen.conversion import convert_gigascreen
+        return convert_gigascreen(im, 'Atkinson' if preset == 'mono-detail' else 'Floyd-Steinberg',
+                                  .7 if preset.startswith('reference') else 1.0,
+                                  monochrome=preset == 'mono-detail', warm_tones=preset == 'studio')
     if preset == 'perceptual':
         from .photographic import render_photographic
         return render_photographic(im, display_mode)

@@ -1,8 +1,9 @@
 # Roadmap
 
-**Raster multicolour 8x2 is implemented. Gigascreen is next**, followed by Stellar
-mode experiments, bulk conversion, SNA slideshows and pre-processing. Multicolour includes working
-48K/128K PAL SNA viewers and developer packs; the other items remain planned.
+**Raster multicolour 8x2 and 128K PAL Gigascreen are implemented.** Stellar mode
+experiments are next, followed by bulk conversion, SNA slideshows and pre-processing.
+Both implemented modes include working SNA viewers and developer packs; independent
+emulator and physical-hardware validation remain outstanding.
 
 ## 1. Implemented: raster multicolour 8x2 snapshot pictures
 
@@ -24,21 +25,29 @@ Validated with six executed-raster comparisons: PAL 48K/128K, different startup
 delays and up to 60 frames, with zero mismatching pixels. Physical hardware has
 not been tested. See [examples and validation](samples/multicolour/README.md).
 
-## 2. Next: Gigascreen / temporal colour blending
+## 2. Implemented: Gigascreen / temporal colour blending
 
 Alternate two prepared screens to create more apparent colours. Reuse the viewer
 infrastructure from item 1 and add 128K screen-bank switching.
 
-- [ ] Add genuine 128K SNA export with both screens and correct bank/register state.
-- [ ] Jointly optimise the frames for blended colour, detail and limited flicker.
-- [ ] Add a synchronised Z80 viewer that alternates screen banks.
-- [ ] Offer true alternating-frame and blended-estimate previews, clearly labelled.
-- [ ] Test playback timing and appearance on real hardware and compatible emulators.
-- [ ] Retain a static fallback; a blended PNG does not demonstrate flicker-free playback.
+- [x] Add genuine 128K SNA export with both screens and correct bank/register state.
+- [x] Jointly optimise the frames for blended colour, detail and limited flicker.
+- [x] Add a synchronised Z80 viewer that alternates screen banks.
+- [x] Offer true alternating-frame and blended-estimate previews, clearly labelled.
+- [x] Execute consecutive frames, startup delays, long runs, stop and the source loader in Derby PAL 128K.
+- [ ] Validate an independent emulator and physical hardware, including actual flicker/appearance.
+- [x] Retain a static fallback; a blended PNG does not demonstrate flicker-free playback.
 
 Research: [Gigascreen formats](https://github.com/Bedazzle/SpectraLab/blob/main/ZX_SPECTRUM_GRAPHICS_GUIDE.md).
 
-## 3. Stellar mode experiments
+The sample passed 24 executed-frame checks with zero mismatching pixels, including
+byte-identical developer-pack rebuild and an independently assembled loader example.
+Five local input pictures also matched both exported frames in the emulator. Individual
+frames, an alternating view/GIF and a labelled blend estimate are provided; the latter
+does not prove flicker-free playback. Perceptual photo is not supported by this mode.
+See [working example and validation](samples/gigascreen/README.md).
+
+## 3. Next: Stellar mode experiments
 
 Explore spatial colour mixing with an effective 64x48 colour grid and up to 64
 colour combinations, trading fine detail for colour without alternating whole
@@ -160,7 +169,7 @@ and alignment already consume that mask, so they do not depend on installing a m
 
 ## Developer exports required for each special display mode
 
-Completed for Multicolour 8x2. Future modes must meet the same checklist before release.
+Completed for Multicolour 8x2 and 128K PAL Gigascreen. Future modes must meet the same checklist before release.
 
 - [x] Supply a runnable SNA, an appropriate static/animated preview and a developer ZIP.
 - [x] Include documented raw bitmap, attribute and frame data appropriate to the mode.

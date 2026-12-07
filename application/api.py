@@ -19,3 +19,6 @@ def gui():
     return run_gui()
 
 from processing.photo import PhotoOptions
+
+from gigascreen.options import GigascreenOptions
+from gigascreen.conversion import convert_gigascreen

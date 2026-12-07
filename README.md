@@ -1,7 +1,8 @@
 # SpectrumImageConverter
 
 An offline desktop image converter for the ZX Spectrum. Convert photographs and
-other images into standard screens or running **8x2 multicolour** pictures, with
+other images into standard screens, running **8x2 multicolour** pictures or
+**128K Gigascreen** frame pairs, with
 48K/128K `.SNA` snapshots, previews and documented developer export packs.
 
 ## Run
@@ -21,8 +22,8 @@ if required. Conversion is entirely local once dependencies are installed.
 1. Open an image. The application remembers your input folder.
 2. Choose Portrait, Colour, Monochrome, or Colour + monochrome.
    Under **Conversion**, choose an **Output mode**: **Standard (8x8)** or
-   **Raster Multicolour (8x2)**. Multicolour also asks for the matching
-   **48K PAL** or **128K PAL** target.
+   **Raster Multicolour (8x2)** or **Gigascreen (128K)**. Raster Multicolour asks for the matching
+   **48K PAL** or **128K PAL** target. Gigascreen requires 128K PAL.
 3. Choose Crop to fill, Fit whole image, Stretch to fill, or a manual crop matching
    the selected display area.
 4. Enable Auto update preview, or turn it off to use Update preview / F5.
@@ -114,6 +115,40 @@ Keep `portrait_colour_profile.json` alongside the Python script for the two
 Reference looks. It contains a global colour lookup table, with no spatial image
 data. No calibration photographs or snapshots are included or required at runtime.
 
+## Gigascreen output mode
+
+Gigascreen jointly converts two ordinary 8x8-attribute screens and alternates the
+128K's display banks once per PAL frame. It uses the full **256x192** area and
+requires **128K PAL**; selecting 48K is rejected. The two frames have independent
+bitmap/attribute data. Colour / flicker trade-off offers **More colours** (penalty 0),
+**Balanced** (.06) or **Less flicker** (.3). Increasing the penalty sacrifices some
+blended colour accuracy to reduce temporal contrast; it does not promise no flicker.
+
+The preview selector offers **Blended estimate**, **Frame A**, **Frame B** and
+**Alternating frames**. The estimate is a 50/50 encoded-RGB average, not the actual
+appearance of every display. The alternating view and GIF target 20 ms per frame;
+host scheduling and display refresh can change playback. Actual SNA playback is
+synchronised by the Spectrum's vertical interrupt. Visible flicker is possible.
+
+Gigascreen exports a working `_gigascreen_128k.sna`, both `_frame_a.scr` and
+`_frame_b.scr`, combined `_frames.bin`, per-frame PNGs, `_blended_estimate.png`,
+`_alternating.gif`, `_difference.png`, a static fallback SCR/preview and a developer
+ZIP. [Working synthetic example and pack](samples/gigascreen/README.md) and
+[developer instructions](gigascreen/DEVELOPER.md) include a source loader, build
+commands, start/stop APIs and memory/interrupt requirements.
+
+Colour, monochrome, combined output and established portrait looks are supported.
+Automatic compares actual Gigascreen renders and includes the flicker setting in
+its cache. **Perceptual photo (experimental)** is currently limited to Standard
+and Raster Multicolour: it is unavailable for Gigascreen rather than exposing
+photo controls that the paired-frame converter cannot honour. Folder preferences
+and existing Standard/Raster outputs are retained.
+
+```text
+python spectrum_converter.py image.jpg --mode portrait --display gigascreen -o Output
+python spectrum_converter.py image.jpg --mode portrait --display gigascreen --gigascreen-flicker .3 -o Output
+```
+
 ## Command line
 
 ```powershell
@@ -131,7 +166,7 @@ python spectrum_converter.py "Input/*.jpg" --mode both -o Output
 Run `python spectrum_converter.py --help` for all options. CLI modes default to
 `both`; the GUI defaults to Portrait with Preserve photo colours. Portrait preset
 keys are `auto`, `photo`, `studio`, `balanced`, `mono-detail`, `reference`,
-`reference-soft`, `vivid`, and `equalised`. Crop coordinates refer to the
+`reference-soft`, `vivid`, `equalised`, and `perceptual` (Standard/Raster only). Crop coordinates refer to the
 EXIF-oriented source image. Explicit crop coordinates override framing.
 
 ## Output and limitations
@@ -142,6 +177,7 @@ EXIF-oriented source image. Explicit crop coordinates override framing.
 - Standard: one ink colour, one paper colour and one shared BRIGHT bit per 8 x 8 cell.
 - Multicolour: the same palette/BRIGHT rules per 8 x 2 active region, driven by viewer code.
 - Multicolour 128K SNA: 131,103 bytes; 48K SNA: 49,179 bytes.
+- Gigascreen: two 6,912-byte SCRs and a 131,103-byte 128K SNA.
 
 The palette and attribute limits affect subtle colours, especially skin tones.
 Source images are unchanged. Different portrait looks use distinct output
@@ -159,7 +195,7 @@ photographs or saved image fixtures.
 
 ## Roadmap
 
-**Raster multicolour is implemented. Gigascreen is next.** Stellar mode follows,
+**Raster multicolour and Gigascreen are implemented.** Stellar experiments are next,
 then bulk folder conversion and staged pre-processing improvements. Each special
 mode includes, or will include, a developer export pack alongside its SNA.
 See [ROADMAP.md](ROADMAP.md) for the ordered work and remaining validation.

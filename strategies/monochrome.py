@@ -34,6 +34,9 @@ def convert_mono(im, dither='Floyd-Steinberg', strength=1.0):
 
 def convert_mono_display(im, dither, strength, display_mode='standard'):
     display_size(display_mode)
+    if display_mode == 'gigascreen':
+        from gigascreen.conversion import convert_gigascreen
+        return convert_gigascreen(im, dither, strength, monochrome=True)
     screen, preview = convert_mono(im, dither, strength)
     if display_mode == 'multicolour':
         return screen[:6144] + bytes([0x47])*2944, preview

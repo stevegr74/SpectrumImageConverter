@@ -65,6 +65,8 @@ def candidates(colours, metric, linear_light, focused):
 
 def render_photographic(image, display_mode='standard', options=None):
     display_size(display_mode)
+    if display_mode == 'gigascreen':
+        raise ValueError('Perceptual photo currently supports Standard and Raster Multicolour only')
     options = options or image.info.get('_photo_options') or PhotoOptions()
     cell_height, top = (2, 8) if display_mode == 'multicolour' else (8, 0)
     rows = (HEIGHT-top)//cell_height

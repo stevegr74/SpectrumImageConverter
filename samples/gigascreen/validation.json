@@ -1,0 +1,198 @@
+{
+  "snapshot_sha256": "4377b6da14dd048ac0ab72580f9c0fec28f411cd99bb31e258ed98160fef47bb",
+  "checks": [
+    {
+      "case": "startup_delay_0",
+      "frames": 4,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_0",
+      "frames": 5,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_0",
+      "frames": 6,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_0",
+      "frames": 7,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_0",
+      "frames": 60,
+      "screen_bank": 5,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_0",
+      "frames": 61,
+      "screen_bank": 7,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_477",
+      "frames": 4,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_477",
+      "frames": 5,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_477",
+      "frames": 6,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_477",
+      "frames": 7,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_477",
+      "frames": 60,
+      "screen_bank": 5,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_477",
+      "frames": 61,
+      "screen_bank": 7,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_2700",
+      "frames": 4,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_2700",
+      "frames": 5,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_2700",
+      "frames": 6,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_2700",
+      "frames": 7,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_2700",
+      "frames": 60,
+      "screen_bank": 7,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "startup_delay_2700",
+      "frames": 61,
+      "screen_bank": 5,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "viewer_stop",
+      "frames": 8,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "viewer_stop",
+      "frames": 9,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "assembled_loader",
+      "frames": 8,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "assembled_loader",
+      "frames": 9,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "assembled_loader",
+      "frames": 10,
+      "screen_bank": 7,
+      "captured_frame": "B",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    },
+    {
+      "case": "assembled_loader",
+      "frames": 11,
+      "screen_bank": 5,
+      "captured_frame": "A",
+      "pixel_mismatches": 0,
+      "pixels_compared": 49152
+    }
+  ],
+  "physical_hardware_tested": false
+}

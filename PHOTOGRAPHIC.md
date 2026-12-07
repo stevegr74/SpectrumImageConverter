@@ -1,7 +1,8 @@
 # Experimental photographic conversion
 
 Select **Portrait > Perceptual photo (experimental)** for the review's new pipeline.
-It supports both Standard and Raster Multicolour. Existing looks and Automatic
+It supports both Standard and Raster Multicolour. Gigascreen uses its own paired-frame
+converter, so this experimental look and its controls are unavailable in that mode. Existing looks and Automatic
 selection retain their original output; Automatic deliberately excludes this experiment.
 No image uploads, model downloads, GPU or extra dependencies are required.
 

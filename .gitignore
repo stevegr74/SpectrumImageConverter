@@ -34,3 +34,10 @@ venv/
 !/samples/multicolour/*.sna
 !/samples/multicolour/*.scr
 !/samples/multicolour/*.png
+
+# Deliberately published original synthetic Gigascreen demonstration
+!/samples/gigascreen/*.sna
+!/samples/gigascreen/*.scr
+!/samples/gigascreen/*.png
+!/samples/gigascreen/*.gif
+/gigascreen/build/

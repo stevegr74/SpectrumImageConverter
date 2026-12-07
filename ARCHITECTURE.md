@@ -19,6 +19,7 @@ entry point. The refactor preserves conversion results and file naming.
 | `multicolour/assets.py` | Bundled engine/viewer verification |
 | `multicolour/developer_pack.py` | Deterministic ZIPs and manifests |
 | `multicolour/player.py` | Native RAM layout and 48K/128K snapshots |
+| `gigascreen/` | Joint frame conversion, 128K viewer, snapshot and developer pack |
 | `multicolour/exports.py` | Multicolour payload collection |
 
 ## Dependencies and extension

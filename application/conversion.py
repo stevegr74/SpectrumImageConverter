@@ -59,13 +59,30 @@ STRATEGIES = {
 
 
 def prepare_source_image(image, mode, fit, contrast, crop_box, portrait_preset,
-                         display_mode='standard', photo_options=None):
+                         display_mode='standard', photo_options=None, gigascreen_options=None):
     strategy = STRATEGIES['color' if mode == 'both' else mode]
+    if display_mode == 'gigascreen':
+        from gigascreen.options import GigascreenOptions
+        options = gigascreen_options or GigascreenOptions()
+        if mode == 'portrait':
+            return prepare_portrait(image, crop_box, fit, portrait_preset, display_mode, photo_options, options)
+        prepared = strategy.prepare(image, mode, fit, contrast, crop_box, portrait_preset, display_mode)
+        prepared.info['_gigascreen_options'] = options
+        return prepared
     if mode == 'portrait' and portrait_preset == 'perceptual':
         return strategy.prepare(image, mode, fit, contrast, crop_box, portrait_preset, display_mode, photo_options)
     return strategy.prepare(image, mode, fit, contrast, crop_box, portrait_preset, display_mode)
 
 
-def render_prepared(im, variant, method, strength, portrait_preset='photo', display_mode='standard'):
+def render_prepared(im, variant, method, strength, portrait_preset='photo', display_mode='standard', gigascreen_options=None):
     display_size(display_mode)
+    if display_mode == 'gigascreen':
+        from gigascreen.conversion import convert_gigascreen
+        if gigascreen_options is not None and gigascreen_options != im.info.get('_gigascreen_options'):
+            if '_automatic_render' in im.info:
+                raise ValueError('Prepare Automatic again for the selected Gigascreen options')
+            im = im.copy()
+            im.info['_gigascreen_options'] = gigascreen_options
+        if variant != 'portrait':
+            return convert_gigascreen(im, method, strength, monochrome=variant == 'mono')
     return STRATEGIES[variant].render(im, method, strength, portrait_preset, display_mode)
