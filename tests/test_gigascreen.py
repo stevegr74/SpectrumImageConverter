@@ -79,21 +79,16 @@ class GigascreenTests(unittest.TestCase):
                 self.assertEqual(frames[0].tobytes(),decode_screen(screen[:6912]).tobytes())
                 self.assertEqual(frames[1].tobytes(),decode_screen(screen[6912:]).tobytes())
 
-    def test_automatic_caches_the_actual_output_and_flicker_setting(self):
+    def test_manual_look_uses_requested_flicker_setting(self):
         source = Image.new('RGB',(64,96),(170,140,110))
-        prepared = []
         for penalty in (0,1):
             options = GigascreenOptions(penalty)
-            image = converter.prepare_portrait(source,preset='auto',display_mode='gigascreen',gigascreen_options=options)
-            result = converter.convert_portrait(image,'auto','gigascreen')
+            image = converter.prepare_portrait(source,preset='photo',display_mode='gigascreen',gigascreen_options=options)
+            result = converter.convert_portrait(image,'photo','gigascreen')
             self.assertEqual(len(result[0]),13824)
             self.assertEqual(result[1].info['gigascreen_stats']['flicker_penalty'],penalty)
-            self.assertEqual(image.info['portrait_scores'][image.info['portrait_choice']],min(image.info['portrait_scores'].values()))
-            prepared.append(image)
         with self.assertRaises(ValueError):
-            converter.render_prepared(prepared[0],'portrait','None',1,'auto','gigascreen',GigascreenOptions(1))
-        with self.assertRaises(ValueError):
-            converter.convert_portrait(prepared[0],'auto','standard')
+            converter.prepare_portrait(source,preset='auto',display_mode='gigascreen')
 
     def test_modes_framing_and_snapshot_export(self):
         source = synthetic_image()

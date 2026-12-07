@@ -1,7 +1,6 @@
 """Portrait look descriptions."""
 
 PORTRAIT_PRESETS = {
-    'auto': ('Automatic (most accurate)', 'Compares available looks against the framed photo for colour, tone and detail; shows the chosen look.'),
     'photo': ('Preserve photo colours', 'Current look: original colour balance and exposure, with light sharpening.'),
     'studio': ('Natural / studio tones', 'Reduces false blue in warm skin, cleans near-white backgrounds and softens small JPEG noise.'),
     'balanced': ('Balanced indoor colours', 'Neutral-area white balance and restrained tonal correction; avoids colour casts from clothing.'),

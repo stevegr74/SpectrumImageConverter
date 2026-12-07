@@ -42,7 +42,8 @@ class MulticolourGuiTests(unittest.TestCase):
                 combos = [w for w in widgets if w.winfo_class() == 'TCombobox']
                 display = next(w for w in combos if 'Raster Multicolour (8x2)' in w['values'])
                 machine = next(w for w in combos if '128K PAL' in w['values'])
-                look = next(w for w in combos if 'Automatic (most accurate)' in w['values'])
+                look = next(w for w in combos if 'Natural / studio tones' in w['values'])
+                self.assertNotIn('Automatic (most accurate)',look['values'])
                 mode = next(w for w in combos if 'Portrait' in w['values'])
                 dither = next(w for w in combos if 'Floyd-Steinberg' in w['values'])
                 fit = next(w for w in combos if 'Crop to fill' in w['values'])
@@ -97,11 +98,11 @@ class MulticolourGuiTests(unittest.TestCase):
                     buttons['Reset'].invoke()
                     checks['Auto update preview'].invoke()
                     self.assertEqual(str(buttons['Update preview']['state']), 'normal')
-                    look.set('Automatic (most accurate)')
+                    look.set('Natural / studio tones')
                     buttons['Update preview'].invoke()
-                    wait_for(lambda: any(t.startswith('Automatic chose:') for t in texts()), auto_ready)
+                    wait_for(lambda: 'Preview up to date' in texts(), manual_ready)
 
-                def auto_ready():
+                def manual_ready():
                     buttons['Export folder...'].invoke()
                     export_button.invoke()
                     self.assertEqual(str(export_button['state']), 'disabled')
@@ -112,7 +113,7 @@ class MulticolourGuiTests(unittest.TestCase):
                     args, kwargs = exports[-1]
                     self.assertEqual(kwargs['display_mode'], 'multicolour')
                     self.assertEqual(kwargs['machine'], '128k')
-                    self.assertEqual(kwargs['portrait_preset'], 'auto')
+                    self.assertEqual(kwargs['portrait_preset'], 'studio')
                     snapshot = next(output.glob('*.sna'))
                     self.assertEqual(snapshot.stat().st_size, 131103)
                     with zipfile.ZipFile(next(output.glob('*.zip'))) as archive:

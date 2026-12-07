@@ -13,7 +13,7 @@ import spectrum_converter as converter
 
 
 class ArchitectureTests(unittest.TestCase):
-    def test_fifty_frozen_conversion_cases(self):
+    def test_48_manual_frozen_conversion_cases(self):
         cases = json.loads((Path(__file__).parent/'fixtures/conversion_hashes.json').read_text())
         source = synthetic_image()
         for case in cases:

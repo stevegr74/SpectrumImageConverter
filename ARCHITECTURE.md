@@ -45,11 +45,15 @@ Public conversion functions, constants, cached operations, launch script, output
 names and formats remain available through `spectrum_converter.py`. Folder settings
 and the reference profile still resolve relative to the project root.
 
-`tests/fixtures/conversion_hashes.json` freezes 50 cases from main commit e488131:
-all existing portrait looks, both output geometries, all dithering methods, colour,
+`tests/fixtures/conversion_hashes.json` freezes 48 manual-look cases from main commit e488131:
+all retained portrait looks, both output geometries, all dithering methods, colour,
 monochrome and framing. Tests compare raw screen and preview SHA-256 hashes. The
 suite also executes Windows GUI preview/export, swaps strategies/exporters, and
 checks CLI startup with Tkinter unavailable. Fixtures are original generated art.
 
 Algorithm changes must be separate from structural changes and retain the existing
 algorithms as baselines. See [review follow-up](REVIEW_FOLLOWUP.md).
+
+The Automatic portrait search was removed at the user's request. The two retired
+Automatic cases are excluded from the original baseline; manual-look hashes
+remain unchanged. Auto update preview is independent and remains supported.

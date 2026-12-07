@@ -127,7 +127,7 @@ class MulticolourTests(unittest.TestCase):
                                      'example.asm', 'DEVELOPER.md', 'LICENSE.md'} <= set(pack.namelist()))
                     self.assertTrue(all(info.date_time == (1980, 1, 1, 0, 0, 0) for info in pack.infolist()))
 
-    def test_portrait_looks_and_automatic_use_multicolour(self):
+    def test_manual_portrait_looks_use_multicolour(self):
         source = Image.new('RGB', (64, 96), (180, 150, 120))
         for look in converter.PORTRAIT_PRESETS:
             prepared = converter.prepare_portrait(source, preset=look, display_mode='multicolour')
@@ -135,19 +135,12 @@ class MulticolourTests(unittest.TestCase):
             self.assertEqual(len(screen), 9088, look)
             self.assertEqual(preview.size, (256, 192))
             self.assertEqual(set(preview.crop((0, 0, 256, 8)).get_flattened_data()), {(0, 0, 0)})
-            if look == 'auto':
-                scores = prepared.info['portrait_scores']
-                self.assertEqual(scores[prepared.info['portrait_choice']], min(scores.values()))
-        self.assertGreaterEqual(converter.automatic_portrait_cached.cache_info().currsize, 1)
-
-    def test_automatic_cache_is_display_specific(self):
-        source = Image.new('RGB', (40, 60), (170, 140, 110))
-        standard = converter.prepare_portrait(source, preset='auto')
-        native = converter.prepare_portrait(source, preset='auto', display_mode='multicolour')
-        self.assertEqual(len(converter.convert_portrait(standard, 'auto')[0]), 6912)
-        self.assertEqual(len(converter.convert_portrait(native, 'auto', 'multicolour')[0]), 9088)
-        with self.assertRaises(ValueError):
-            converter.convert_portrait(standard, 'auto', 'multicolour')
+    def test_manual_preparation_uses_the_selected_display(self):
+        source = Image.new('RGB',(40,60),(170,140,110))
+        for display,size in (('standard',6912),('multicolour',9088)):
+            prepared = converter.prepare_portrait(source,preset='photo',display_mode=display)
+            self.assertEqual(len(converter.convert_portrait(prepared,'photo',display)[0]),size)
+            self.assertNotIn('_automatic_render',prepared.info)
 
     def test_framing_and_monochrome(self):
         source = Image.new('RGB', (80, 120), (200, 150, 100))

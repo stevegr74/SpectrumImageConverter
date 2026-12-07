@@ -193,14 +193,14 @@ Background detection/segmentation should use sufficient source resolution and th
 original colours. All correctness checks below apply during each stage, rather
 than being postponed until the last feature.
 
-- [ ] Keep GUI previews, CLI exports, Automatic look selection and bulk exports consistent.
-- [ ] Keep Automatic portrait-look selection independent of the hardware/display
-      target; do not silently enable flicker or require enhanced hardware.
+- [ ] Keep GUI previews, CLI exports, manual look selection and bulk exports consistent.
+- [ ] Keep portrait-look selection independent of the hardware/display target;
+      do not silently enable flicker or require enhanced hardware.
 - [ ] Validate timed modes by executing the viewer, not just inspecting saved RAM.
 - [ ] Assess temporal modes using individual frames, blended colour and flicker.
 - [ ] Score alignment against the intended processed target while allowing comparison
       with the original photo; avoid rewarding detail loss or excessive smoothing.
-- [ ] Use the same prepared target when Automatic compares available portrait looks.
+- [ ] Use the same prepared target when benchmarking available portrait looks.
 - [ ] Verify determinism, cancellation, unchanged source files and valid SNA/SCR output.
 - [ ] Test low-resolution JPEGs, white backgrounds, busy backgrounds, warm lighting,
       monochrome images and fine facial detail.

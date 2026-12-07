@@ -28,8 +28,9 @@ CLI startup independent of a Tkinter installation.
 - [x] Component ablations, visual comparisons and GUI/CLI/export integration.
 
 These are experimental controls under **Perceptual photo**, not replacements for
-the established looks or proof of universally better photographs. Automatic keeps
-its previous candidates. See [usage, mathematics and benchmark](PHOTOGRAPHIC.md).
+the established looks or proof of universally better photographs. The expensive
+Automatic look search was subsequently removed at the user's request; preview
+auto-updating remains independent and available. See [usage, mathematics and benchmark](PHOTOGRAPHIC.md).
 Optional automatic local face/landmark detection and a broader real-photo benchmark
 remain research; manually weighted regions do not claim to recognise faces.
 

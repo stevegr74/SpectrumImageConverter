@@ -35,9 +35,7 @@ def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
         stem = source.stem + '_' + variant
         if variant == 'portrait' and portrait_preset != 'photo':
             stem += '_' + portrait_preset
-            if portrait_preset == 'auto':
-                stem += '_' + im.info['portrait_choice']
-        chosen = im.info.get('portrait_choice', portrait_preset)
+        chosen = portrait_preset
         fallback = (render_prepared(im, variant, method, strength, chosen)
                     if exporter.needs_fallback else None)
         effective_method = ('Atkinson' if chosen == 'mono-detail' else 'Floyd-Steinberg') if variant == 'portrait' else method
@@ -46,7 +44,6 @@ def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
             effective_method, effective_strength = preview.info['multicolour_dither'], 1.0
         context = {'mode': variant,
                    'portrait_preset': portrait_preset if variant == 'portrait' else None,
-                   'automatic_choice': im.info.get('portrait_choice'),
                    'fit': fit, 'crop_box': crop_box,
                    'contrast': 'preset-defined' if variant == 'portrait' else contrast,
                    'dither': effective_method, 'strength': effective_strength}

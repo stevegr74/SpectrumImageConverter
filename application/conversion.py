@@ -79,8 +79,6 @@ def render_prepared(im, variant, method, strength, portrait_preset='photo', disp
     if display_mode == 'gigascreen':
         from gigascreen.conversion import convert_gigascreen
         if gigascreen_options is not None and gigascreen_options != im.info.get('_gigascreen_options'):
-            if '_automatic_render' in im.info:
-                raise ValueError('Prepare Automatic again for the selected Gigascreen options')
             im = im.copy()
             im.info['_gigascreen_options'] = gigascreen_options
         if variant != 'portrait':

@@ -1,16 +1,6 @@
 [
   {
     "mode": "portrait",
-    "look": "auto",
-    "display": "standard",
-    "fit": "contain",
-    "dither": "Floyd-Steinberg",
-    "strength": 1,
-    "screen_sha256": "d1e28bed1cec8a74a5430ff15ac61369ffa1be151f1fd099346b5c3e48d2a825",
-    "preview_sha256": "78d94f790904c12340b4e8a245d2c45aa9a0bcc39c42aa803c997e89cf4143d0"
-  },
-  {
-    "mode": "portrait",
     "look": "photo",
     "display": "standard",
     "fit": "contain",
@@ -248,16 +238,6 @@
     "strength": 1,
     "screen_sha256": "84b6ecb8d9329c42e709eba12290e3bda892691f81d2eef333a081914c5f2ad4",
     "preview_sha256": "7529a5d0319d8e30abe1df65ccd021ca8982d9b6949e12165987a09c8d1d0fa3"
-  },
-  {
-    "mode": "portrait",
-    "look": "auto",
-    "display": "multicolour",
-    "fit": "contain",
-    "dither": "Floyd-Steinberg",
-    "strength": 1,
-    "screen_sha256": "59e45dbca587f6425ee94ed2cb1bae6e5dcc1336ebe14acc81e48bfa2a6268cb",
-    "preview_sha256": "afc661baabadcb28ce9d1b5400495317c241d7a19fe2d1a84e11fe6d97e9171d"
   },
   {
     "mode": "portrait",

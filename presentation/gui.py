@@ -177,8 +177,8 @@ def gui(api=None):
         dither_label.configure(style='Disabled.TLabel' if portrait else 'Card.TLabel')
         strength_label.configure(style='Disabled.TLabel' if portrait or dither.get() == 'None' else 'Card.TLabel')
         contrast_label.configure(style='Disabled.TLabel' if portrait else 'Card.TLabel')
-        strength_text.set('Automatic' if portrait else 'Off' if dither.get() == 'None' else f'{strength.get():.0f}%')
-        contrast_text.set('Automatic' if portrait else f'{contrast.get():.2f} x')
+        strength_text.set('Preset-defined' if portrait else 'Off' if dither.get() == 'None' else f'{strength.get():.0f}%')
+        contrast_text.set('Preset-defined' if portrait else f'{contrast.get():.2f} x')
         set_enabled(fit_picker, not manual.get(), True)
         set_enabled(manual_check, image is not None)
         set_enabled(reset_button, image is not None and manual.get())
@@ -299,7 +299,7 @@ def gui(api=None):
         future_revision, im, values = pending
         pending = None
         future = executor.submit(render, im, values)
-        preview_status.set('Automatic: comparing looks...' if modes[mode.get()] == 'portrait' and preset_labels[portrait_preset.get()] == 'auto' else 'Rendering preview...')
+        preview_status.set('Rendering selected look...')
         status.set('Rendering locally. You can keep adjusting the controls.')
 
     def request_preview():
@@ -375,11 +375,9 @@ def gui(api=None):
                     preview_image = result
                     rendered_revision = completed_revision
                     draw_preview()
-                    choice = result.info.get('portrait_choice')
-                    preview_status.set('Automatic chose: ' + PORTRAIT_PRESETS[choice][0] if choice else 'Preview up to date')
+                    preview_status.set('Preview up to date')
                     if not exporting:
-                        status.set(('Automatic selected ' + PORTRAIT_PRESETS[choice][0] + '. ' if choice else '')
-                                   + ('Ready to export 128K Gigascreen SNA, both frames and developer pack.'
+                        status.set(('Ready to export 128K Gigascreen SNA, both frames and developer pack.'
                                       if display_labels[display.get()] == 'gigascreen'
                                       else 'Ready to export multicolour SNA, IFL, previews and developer pack.'
                                       if display_labels[display.get()] == 'multicolour'

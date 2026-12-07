@@ -8,7 +8,7 @@ from processing.scoring import portrait_accuracy_score
 from processing.colour_matching import dist, select_colour_pair
 from strategies.colour import convert_color
 from strategies.monochrome import convert_mono, convert_mono_display
-from strategies.portrait import prepare_portrait, automatic_portrait_cached, convert_portrait, convert_multicolour_portrait
+from strategies.portrait import prepare_portrait, convert_portrait, convert_multicolour_portrait
 from .conversion import prepare_source_image, render_prepared
 from .service import convert
 from .settings import load_folder_locations, save_folder_locations

@@ -2,8 +2,8 @@
 
 Select **Portrait > Perceptual photo (experimental)** for the review's new pipeline.
 It supports both Standard and Raster Multicolour. Gigascreen uses its own paired-frame
-converter, so this experimental look and its controls are unavailable in that mode. Existing looks and Automatic
-selection retain their original output; Automatic deliberately excludes this experiment.
+converter, so this experimental look and its controls are unavailable in that mode. Existing manual looks retain their original output. Portrait looks are selected
+manually; Auto update preview refreshes only the selected look.
 No image uploads, model downloads, GPU or extra dependencies are required.
 
 ## Controls
@@ -99,6 +99,6 @@ including zero chroma and hue-wrap cases. See their
 
 Further tests verify preprocessing bypass/masks, all component settings, legal
 bitmap/attribute decoding, repeatable pixels, preview/export agreement, developer
-settings and Windows GUI region selection. The pre-existing 50-case conversion
+settings and Windows GUI region selection. The pre-existing 48-case manual conversion
 baseline continues to protect all established algorithms. Emulator checks exercise
 actual snapshots; independent-emulator and physical-hardware validation remain separate.

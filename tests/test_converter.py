@@ -30,15 +30,15 @@ class ConverterTests(unittest.TestCase):
                 colour += 8 if attribute & 64 else 0
                 self.assertEqual(preview.getpixel((x, y)), converter.PALETTE[colour])
 
-    def test_automatic_selects_minimum_score(self):
-        image = Image.new('RGB', (256, 192), (170, 150, 120))
-        prepared = converter.prepare_portrait(image, preset='auto')
-        scores = prepared.info['portrait_scores']
-        self.assertEqual(scores[prepared.info['portrait_choice']], min(scores.values()))
-        first = converter.convert_portrait(prepared, 'auto')[0]
-        second = converter.convert_portrait(
-            converter.prepare_portrait(image, preset='auto'), 'auto')[0]
-        self.assertEqual(first, second)
+    def test_manual_selection_rejects_removed_automatic_mode(self):
+        image = Image.new('RGB',(256,192),(170,150,120))
+        self.assertNotIn('auto',converter.PORTRAIT_PRESETS)
+        with self.assertRaises(ValueError):
+            converter.prepare_portrait(image,preset='auto')
+        prepared = converter.prepare_portrait(image,preset='photo')
+        self.assertNotIn('_automatic_render',prepared.info)
+        first = converter.convert_portrait(prepared,'photo')[0]
+        self.assertEqual(first,converter.convert_portrait(prepared,'photo')[0])
 
     def test_folder_settings_are_portable(self):
         with tempfile.TemporaryDirectory() as directory:
