@@ -42,6 +42,13 @@ Raster Multicolour, Portrait look only to Portrait, and dithering strength is
 disabled when dithering is None. Manual crop disables the automatic framing selector.
 The controls panel scrolls on smaller windows; the export action stays visible.
 
+## Experimental photographic conversion
+
+The separate **Perceptual photo (experimental)** portrait look adds Lab colour
+matching, edge-aware diffusion, noise/detail controls, manual feature weighting
+and neighbouring-cell optimisation. Existing looks and Automatic remain unchanged.
+See [controls and local benchmarking](PHOTOGRAPHIC.md).
+
 ## Multicolour display mode
 
 Powered by **NIRVANA+ by Einar Saukas**. A timed Z80 viewer changes attribute values

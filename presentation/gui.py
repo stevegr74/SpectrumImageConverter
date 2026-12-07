@@ -52,6 +52,17 @@ def gui(api=None):
     machine_labels = {'48K PAL': '48k', '128K PAL': '128k'}
     display = tk.StringVar(value='Standard (8x8)')
     machine_target = tk.StringVar(value='48K PAL')
+    photo_metric = tk.StringVar(value='Lab / Delta E 2000')
+    photo_edge = tk.BooleanVar(value=True)
+    photo_denoise = tk.BooleanVar(value=True)
+    photo_detail = tk.DoubleVar(value=.6)
+    photo_detail_text = tk.StringVar()
+    photo_neighbours = tk.BooleanVar(value=True)
+    photo_linear = tk.BooleanVar(value=False)
+    mark_focus = tk.BooleanVar(value=False)
+    focus_hint = tk.StringVar(value='No detail region selected.')
+    photo_focus = None
+    focus_drag = None
     display_hint = tk.StringVar()
     fits = {'Crop to fill': 'crop', 'Fit whole image': 'contain', 'Stretch to fill': 'stretch'}
     mode = tk.StringVar(value='Portrait')
@@ -101,13 +112,20 @@ def gui(api=None):
     def crop_box():
         return tuple(round(v) for v in crop) if manual.get() and crop else None
 
+    def photo_settings():
+        if modes[mode.get()] != 'portrait' or preset_labels[portrait_preset.get()] != 'perceptual':
+            return None
+        return api.PhotoOptions(metric='lab' if photo_metric.get().startswith('Lab') else 'rgb',
+            edge_aware=photo_edge.get(), denoise=photo_denoise.get(), detail=photo_detail.get(),
+            neighbourhood=photo_neighbours.get(), linear_light=photo_linear.get(), focus_box=photo_focus)
+
     def settings():
         return (modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
-                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()])
+                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()], photo_settings())
 
     def render(im, values):
-        variant, framing, adjustment, method, amount, box, which, look, screen_mode = values
-        prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode)
+        variant, framing, adjustment, method, amount, box, which, look, screen_mode, photo_options = values
+        prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode, photo_options)
         selected = ('mono' if which == 'Monochrome' else 'color') if variant == 'both' else variant
         return render_prepared(prepared, selected, method, amount, look, screen_mode)[1]
 
@@ -122,6 +140,13 @@ def gui(api=None):
                          if native else '256 x 192; two colours per 8 x 8 cell.')
         export_button.configure(text='Export SNA + developer pack' if native else 'Export .SNA + .SCR + PNG')
         portrait = modes[mode.get()] == 'portrait'
+        photo_detail_text.set(f'Detail enhancement: {photo_detail.get():.2f}')
+        perceptual = portrait and preset_labels[portrait_preset.get()] == 'perceptual'
+        photo_frame.grid() if perceptual else photo_frame.grid_remove()
+        for widget in photo_widgets:
+            set_enabled(widget, perceptual, widget.winfo_class() == 'TCombobox')
+        set_enabled(clear_focus_button, perceptual and photo_focus is not None)
+        set_enabled(focus_check, perceptual and image is not None)
         set_enabled(preset_picker, portrait, True)
         if portrait:
             preset_frame.grid()
@@ -193,6 +218,43 @@ def gui(api=None):
         preview_photo = ImageTk.PhotoImage(preview_image.resize(
             (max(1,round(WIDTH*factor)), max(1,round(HEIGHT*factor))), Image.Resampling.NEAREST))
         preview_canvas.create_image(w/2, h/2, image=preview_photo)
+        if photo_focus and photo_settings() is not None:
+            left, top, right, bottom = photo_focus
+            ox, oy = (w-WIDTH*factor)/2, (h-HEIGHT*factor)/2
+            preview_canvas.create_rectangle(ox+left*factor, oy+top*factor,
+                ox+right*factor, oy+bottom*factor, outline='#47ee9d', width=2)
+
+    def focus_position(event):
+        if not mark_focus.get() or photo_settings() is None or preview_image is None:
+            return None
+        w, h = preview_canvas.winfo_width(), preview_canvas.winfo_height()
+        factor = max(.1, min(4, max(1,w-20)/WIDTH, max(1,h-20)/HEIGHT))
+        x, y = (event.x-(w-WIDTH*factor)/2)/factor, (event.y-(h-HEIGHT*factor)/2)/factor
+        return max(0,min(256,x)), max(8 if display_labels[display.get()] == 'multicolour' else 0,min(192,y))
+
+    def focus_down(event):
+        nonlocal focus_drag
+        focus_drag = focus_position(event)
+
+    def focus_up(event):
+        nonlocal photo_focus, focus_drag
+        end = focus_position(event)
+        if focus_drag is not None and end is not None:
+            left, right = sorted((focus_drag[0], end[0]))
+            top, bottom = sorted((focus_drag[1], end[1]))
+            if right-left >= 2 and bottom-top >= 2:
+                photo_focus = tuple(round(v, 1) for v in (left, top, right, bottom))
+                focus_hint.set('Detail region: '+', '.join(str(round(v)) for v in photo_focus))
+                settings_changed()
+                draw_preview()
+        focus_drag = None
+
+    def clear_focus():
+        nonlocal photo_focus
+        photo_focus = None
+        focus_hint.set('No detail region selected.')
+        settings_changed()
+        draw_preview()
 
     def start_pending():
         nonlocal future, future_revision, pending
@@ -359,7 +421,7 @@ def gui(api=None):
         drag = None
 
     def open_image():
-        nonlocal image, source_path, preview_image, drag, input_path
+        nonlocal image, source_path, preview_image, drag, input_path, photo_focus, focus_drag
         path = filedialog.askopenfilename(title='Open an image', initialdir=str(input_path), filetypes=[
             ('Images', '*.jpg *.jpeg *.png *.bmp *.webp *.gif'), ('All files', '*.*')])
         if not path:
@@ -368,6 +430,8 @@ def gui(api=None):
             with Image.open(path) as original:
                 loaded = ImageOps.exif_transpose(original).convert('RGB')
             image, source_path, drag = loaded, Path(path), None
+            photo_focus, focus_drag = None, None
+            focus_hint.set('No detail region selected.')
             filename.set(f'{source_path.name}  |  {image.width} x {image.height}')
             preview_image = None
             draw_preview()
@@ -405,7 +469,8 @@ def gui(api=None):
             modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
             strength.get()/100, crop_box(), portrait_preset=preset_labels[portrait_preset.get()],
             display_mode=display_labels[display.get()],
-            machine=machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k')
+            machine=machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k',
+            photo_options=photo_settings())
 
     def close():
         nonlocal closed, pending
@@ -471,6 +536,30 @@ def gui(api=None):
     ttk.Label(preset_frame, text='Portrait look', style='Card.TLabel').grid(row=0, column=0, sticky='w', pady=(0,4))
     preset_picker = ttk.Combobox(preset_frame, textvariable=portrait_preset, values=tuple(preset_labels), state='readonly', width=26)
     preset_picker.grid(row=1, column=0, sticky='ew')
+    photo_frame = ttk.Frame(preset_frame, style='Card.TFrame')
+    photo_frame.grid(row=2, column=0, sticky='ew', pady=(10,0))
+    photo_frame.columnconfigure(0, weight=1)
+    ttk.Label(photo_frame, text='Photo experiments', style='Card.TLabel').grid(row=0, column=0, sticky='w')
+    photo_metric_picker = ttk.Combobox(photo_frame, textvariable=photo_metric,
+        values=('Lab / Delta E 2000', 'Weighted RGB'), state='readonly', width=26)
+    photo_metric_picker.grid(row=1, column=0, sticky='ew', pady=(4,6))
+    photo_widgets = [photo_metric_picker]
+    for row, (label, variable) in enumerate((('Protect strong edges', photo_edge),
+            ('Reduce fine noise', photo_denoise), ('Smooth palette transitions', photo_neighbours),
+            ('Linear-light mixing', photo_linear)), 2):
+        control = ttk.Checkbutton(photo_frame, text=label, variable=variable)
+        control.grid(row=row, column=0, sticky='w')
+        photo_widgets.append(control)
+    ttk.Label(photo_frame, textvariable=photo_detail_text, style='Card.TLabel').grid(row=6, column=0, sticky='w', pady=(6,0))
+    detail_slider = ttk.Scale(photo_frame, variable=photo_detail, from_=0, to=2)
+    detail_slider.grid(row=7, column=0, sticky='ew')
+    photo_widgets.append(detail_slider)
+    focus_check = ttk.Checkbutton(photo_frame, text='Mark detail region on preview', variable=mark_focus)
+    focus_check.grid(row=8, column=0, sticky='w', pady=(6,0))
+    clear_focus_button = ttk.Button(photo_frame, text='Clear detail region', command=clear_focus)
+    clear_focus_button.grid(row=9, column=0, sticky='w', pady=(4,0))
+    photo_widgets.extend((focus_check, clear_focus_button))
+    ttk.Label(photo_frame, textvariable=focus_hint, style='Muted.TLabel', wraplength=240).grid(row=10, column=0, sticky='w', pady=(4,0))
     ttk.Label(sidebar, textvariable=mode_hint, style='Muted.TLabel', wraplength=240).grid(row=2, column=0, sticky='w')
     ttk.Separator(sidebar).grid(row=3, column=0, sticky='ew', pady=10)
     ttk.Label(sidebar, text='Framing', style='Section.TLabel').grid(row=4, column=0, sticky='w')
@@ -564,9 +653,12 @@ def gui(api=None):
     source_canvas.bind('<B1-Motion>', crop_move)
     source_canvas.bind('<ButtonRelease-1>', crop_up)
     preview_canvas.bind('<Configure>', draw_preview)
-    for variable in (mode, fit, dither, strength, contrast, manual, preview_style, portrait_preset):
+    preview_canvas.bind('<ButtonPress-1>', focus_down)
+    preview_canvas.bind('<ButtonRelease-1>', focus_up)
+    for variable in (mode, fit, dither, strength, contrast, manual, preview_style, portrait_preset,
+                     photo_metric, photo_edge, photo_denoise, photo_detail, photo_neighbours, photo_linear):
         variable.trace_add('write', settings_changed)
-    for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker):
+    for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker, photo_metric_picker):
         picker.bind('<MouseWheel>', scroll_controls)
     display.trace_add('write', display_changed)
     machine_target.trace_add('write', lambda *args: update_controls())

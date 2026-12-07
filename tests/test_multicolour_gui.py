@@ -47,7 +47,7 @@ class MulticolourGuiTests(unittest.TestCase):
                 dither = next(w for w in combos if 'Floyd-Steinberg' in w['values'])
                 fit = next(w for w in combos if 'Crop to fill' in w['values'])
                 preview_choice = next(w for w in combos if tuple(w['values']) == ('Colour', 'Monochrome'))
-                scales = [w for w in widgets if w.winfo_class() == 'TScale']
+                scales = [w for w in widgets if w.winfo_class() == 'TScale' and w.master.master != look.master]
                 # Output format and conversion style share the Conversion section.
                 self.assertEqual(display.master.master, mode.master)
                 self.assertTrue(any(w.winfo_class() == 'TLabel' and w['text'] == 'Output mode'
@@ -161,6 +161,36 @@ class MulticolourGuiTests(unittest.TestCase):
                     mode.set('Portrait')
                     root.update_idletasks()
                     self.assertEqual(controls_canvas.yview()[0], 0)
+                    look.set('Perceptual photo (experimental)')
+                    self.assertEqual(str(next(w for w in combos if 'Weighted RGB' in w['values'])['state']), 'readonly')
+                    checks['Mark detail region on preview'].invoke()
+                    buttons['Update preview'].invoke()
+                    wait_for(lambda: 'Preview up to date' in texts(), perceptual_ready)
+
+                def perceptual_ready():
+                    canvas = next(w for w in widgets if w.winfo_class() == 'Canvas'
+                                  and len(w.find_all()) == 1 and w.type(w.find_all()[0]) == 'image')
+                    canvas.event_generate('<ButtonPress-1>', x=int(canvas.winfo_width()*.3), y=int(canvas.winfo_height()*.3))
+                    canvas.event_generate('<ButtonRelease-1>', x=int(canvas.winfo_width()*.7), y=int(canvas.winfo_height()*.7))
+                    self.assertTrue(any(t.startswith('Detail region:') for t in texts()))
+                    display.set('Raster Multicolour (8x2)')
+                    buttons['Update preview'].invoke()
+                    wait_for(lambda: 'Preview up to date' in texts(), export_perceptual)
+
+                def export_perceptual():
+                    export_button.invoke()
+                    wait_for(lambda: len(dialogs) >= 2, perceptual_exported)
+
+                def perceptual_exported():
+                    self.assertIsNotNone(exports[-1][1]['photo_options'].focus_box)
+                    archive = next(output.glob('*perceptual*developer.zip'))
+                    with zipfile.ZipFile(archive) as pack:
+                        settings = json.loads(pack.read('manifest.json'))['conversion']
+                        self.assertEqual(settings['portrait_preset'], 'perceptual')
+                        self.assertIsNotNone(settings['photo_options']['focus_box'])
+                    mode.set('Colour')
+                    metric = next(w for w in combos if 'Weighted RGB' in w['values'])
+                    self.assertEqual(str(metric['state']), 'disabled')
                     finished.append(True)
                     close()
 

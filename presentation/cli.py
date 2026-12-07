@@ -25,13 +25,37 @@ def main(argv=None, api=None):
     parser.add_argument('--dither', choices=DITHER_MODES, help='Dithering method')
     parser.add_argument('--strength', type=float, default=1.0, help='Dithering strength, 0.0 to 1.5')
     parser.add_argument('--crop-box', nargs=4, type=int, metavar=('LEFT','TOP','RIGHT','BOTTOM'), help='Crop rectangle in source image pixels')
+    parser.add_argument('--photo-metric', choices=('lab', 'rgb'))
+    parser.add_argument('--photo-no-edge', action='store_true')
+    parser.add_argument('--photo-no-denoise', action='store_true')
+    parser.add_argument('--photo-detail', type=float)
+    parser.add_argument('--photo-no-neighbours', action='store_true')
+    parser.add_argument('--photo-linear-light', action='store_true')
+    parser.add_argument('--focus-box', nargs=4, type=float, metavar=('LEFT','TOP','RIGHT','BOTTOM'),
+                        help='Detail region in 256x192 output coordinates, for the perceptual look')
     args = parser.parse_args(argv)
+    has_photo_options = (args.photo_metric is not None or args.photo_no_edge or args.photo_no_denoise
+                         or args.photo_detail is not None or args.photo_no_neighbours
+                         or args.photo_linear_light or args.focus_box is not None)
+    perceptual = args.mode == 'portrait' and args.portrait_preset == 'perceptual'
+    if has_photo_options and not perceptual:
+        parser.error('Photo options require --mode portrait --portrait-preset perceptual')
+    photo_options = None
+    if perceptual:
+        try:
+            photo_options = api.PhotoOptions(metric=args.photo_metric or 'lab',
+                edge_aware=not args.photo_no_edge, denoise=not args.photo_no_denoise,
+                detail=.6 if args.photo_detail is None else args.photo_detail,
+                neighbourhood=not args.photo_no_neighbours, linear_light=args.photo_linear_light,
+                focus_box=tuple(args.focus_box) if args.focus_box is not None else None)
+        except ValueError as exc:
+            parser.error(str(exc))
     if not args.images:
         gui()
     else:
         for item in (matched for pattern in args.images for matched in (glob.glob(pattern) or [pattern])):
             try:
-                for path in convert(item, args.output, args.mode, args.fit, args.contrast, 'None' if args.no_dither else args.dither, args.strength, args.crop_box, args.portrait_preset, args.display, args.machine):
+                for path in convert(item, args.output, args.mode, args.fit, args.contrast, 'None' if args.no_dither else args.dither, args.strength, args.crop_box, args.portrait_preset, args.display, args.machine, photo_options=photo_options):
                     print(path)
             except Exception as exc:
                 print(f'ERROR: {item}: {exc}', file=sys.stderr)

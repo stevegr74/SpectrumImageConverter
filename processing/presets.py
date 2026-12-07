@@ -11,3 +11,5 @@ PORTRAIT_PRESETS = {
     'vivid': ('Vivid (original)', 'Earlier vivid look: white balance, autocontrast, saturation and strong sharpening.'),
     'equalised': ('Equalised (experimental)', 'Earlier histogram-equalised experiment: stronger tonal separation and altered colours.'),
 }
+
+PORTRAIT_PRESETS['perceptual'] = ('Perceptual photo (experimental)', 'Optional perceptual matching, edge protection and photo controls; existing looks remain unchanged.')

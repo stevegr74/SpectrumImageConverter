@@ -8,8 +8,10 @@ from .conversion import prepare_source_image, render_prepared
 
 def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
             dither=None, strength=1.0, crop_box=None, portrait_preset='photo',
-            display_mode='standard', machine='48k'):
+            display_mode='standard', machine='48k', photo_options=None):
     display_size(display_mode)
+    if photo_options is not None and not (mode == 'portrait' and portrait_preset == 'perceptual'):
+        raise ValueError('Photo options require the perceptual portrait look')
     if mode not in ('portrait', 'color', 'mono', 'both'):
         raise ValueError('Unknown conversion mode: ' + str(mode))
     exporter = EXPORTERS[display_mode]
@@ -21,7 +23,7 @@ def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
     target.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as original:
         im = prepare_source_image(ImageOps.exif_transpose(original), mode, fit, contrast,
-                                  crop_box, portrait_preset, display_mode)
+                                  crop_box, portrait_preset, display_mode, photo_options)
     outputs = []
     modes = ('color','mono') if mode == 'both' else (mode,)
     for variant in modes:
@@ -45,6 +47,10 @@ def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
                    'fit': fit, 'crop_box': crop_box,
                    'contrast': 'preset-defined' if variant == 'portrait' else contrast,
                    'dither': effective_method, 'strength': effective_strength}
+        if variant == 'portrait' and portrait_preset == 'perceptual':
+            from dataclasses import asdict
+            context['photo_options'] = asdict(im.info['_photo_options'])
+            context['dither'] = preview.info['multicolour_dither']
         stem += exporter.suffix(machine)
         for extension, data in exporter.files(screen, preview, machine, context, fallback).items():
             dest = target/(stem+extension)

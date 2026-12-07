@@ -10,7 +10,7 @@ from .colour import convert_color
 from .monochrome import convert_mono_display
 
 
-def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_mode='standard'):
+def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_mode='standard', photo_options=None):
     if preset not in PORTRAIT_PRESETS:
         raise ValueError('Unknown portrait preset: ' + str(preset))
     size = display_size(display_mode)
@@ -23,6 +23,9 @@ def prepare_portrait(image, crop_box=None, fit='crop', preset='photo', display_m
                           (0, MULTICOLOUR_TOP))
         framed, mask = canvas, canvas_mask
     low_resolution = image.width * image.height < WIDTH * HEIGHT * 1.5
+    if preset == 'perceptual':
+        from processing.photo import PhotoOptions, prepare_photo
+        return prepare_photo(framed, photo_options or PhotoOptions(), mask)
     if preset != 'auto':
         return grade_portrait(framed, mask, preset, low_resolution)
     chosen, screen, preview, prepared, scores = automatic_portrait_cached(
@@ -41,7 +44,7 @@ def automatic_portrait_cached(pixels, mask_pixels, low_resolution, display_mode=
     mask = Image.frombytes('L', (WIDTH, HEIGHT), mask_pixels) if mask_pixels is not None else None
     best, best_score, scores = None, float('inf'), []
     for key in PORTRAIT_PRESETS:
-        if key == 'auto':
+        if key in ('auto', 'perceptual'):
             continue
         try:
             prepared = grade_portrait(source.copy(), mask, key, low_resolution)
@@ -76,6 +79,9 @@ def convert_portrait(im, preset='photo', display_mode='standard'):
         preview.info['portrait_choice'] = im.info['portrait_choice']
         preview.info['portrait_scores'] = im.info['portrait_scores']
         return screen, preview
+    if preset == 'perceptual':
+        from .photographic import render_photographic
+        return render_photographic(im, display_mode)
     if display_mode == 'multicolour' and preset != 'mono-detail':
         return convert_multicolour_portrait(im, warm_tones=preset == 'studio')
     if preset == 'photo':

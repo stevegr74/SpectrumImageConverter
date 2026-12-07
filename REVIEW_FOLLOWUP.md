@@ -17,19 +17,21 @@ The original GUI-only PR failed image opening because `Path` was not imported.
 This was corrected before merging. Removing the core import of ImageTk also makes
 CLI startup independent of a Tkinter installation.
 
-## Photographic work, after the refactor
+## Photographic work
 
-1. Establish repeatable synthetic and local-photo comparisons against existing output.
-2. Add optional perceptual colour matching, evaluating Lab/Delta E and linear light.
-3. Experiment with edge-aware diffusion while retaining existing dither algorithms.
-4. Add restrained, configurable noise reduction and adaptive detail enhancement.
-5. Offer explicit focus-region weighting; local face detection remains optional research.
-6. Evaluate neighbouring attribute choices with protection for strong boundaries.
+- [x] Repeatable synthetic/local-photo benchmark with colour, structure and edge metrics.
+- [x] Optional Lab/CIEDE2000 pair matching and linear-light mixing experiment.
+- [x] Optional edge-aware error diffusion, with established algorithms retained.
+- [x] Restrained noise reduction and adjustable adaptive detail enhancement.
+- [x] Manual focus-region weighting for important features.
+- [x] Neighbouring-cell palette optimisation with strong-boundary protection.
+- [x] Component ablations, visual comparisons and GUI/CLI/export integration.
 
-Compare each component separately and combined, in standard and raster modes.
-Record perceptual colour error, tonal/structural error and edge retention as well
-as visual comparisons. Do not change defaults solely because a numerical score
-improves. Keep private photographs and their generated packs out of Git.
+These are experimental controls under **Perceptual photo**, not replacements for
+the established looks or proof of universally better photographs. Automatic keeps
+its previous candidates. See [usage, mathematics and benchmark](PHOTOGRAPHIC.md).
+Optional automatic local face/landmark detection and a broader real-photo benchmark
+remain research; manually weighted regions do not claim to recognise faces.
 
 The independent-emulator/physical-hardware validation suggested by the review is
 separate from Derby's existing executed-raster checks; those checks alone do not

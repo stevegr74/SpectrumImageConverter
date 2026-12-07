@@ -40,8 +40,8 @@ class ConversionStrategy:
     render: Callable
 
 
-def _prepare_portrait(image, mode, fit, contrast, crop_box, portrait_preset, display_mode):
-    return prepare_portrait(image, crop_box, fit, portrait_preset, display_mode)
+def _prepare_portrait(image, mode, fit, contrast, crop_box, portrait_preset, display_mode, photo_options=None):
+    return prepare_portrait(image, crop_box, fit, portrait_preset, display_mode, photo_options)
 
 
 def _colour(im, method, strength, look, display):
@@ -59,8 +59,10 @@ STRATEGIES = {
 
 
 def prepare_source_image(image, mode, fit, contrast, crop_box, portrait_preset,
-                         display_mode='standard'):
+                         display_mode='standard', photo_options=None):
     strategy = STRATEGIES['color' if mode == 'both' else mode]
+    if mode == 'portrait' and portrait_preset == 'perceptual':
+        return strategy.prepare(image, mode, fit, contrast, crop_box, portrait_preset, display_mode, photo_options)
     return strategy.prepare(image, mode, fit, contrast, crop_box, portrait_preset, display_mode)
 
 

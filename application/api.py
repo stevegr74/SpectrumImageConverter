@@ -17,3 +17,5 @@ from .settings import load_folder_locations, save_folder_locations
 def gui():
     from presentation.gui import gui as run_gui
     return run_gui()
+
+from processing.photo import PhotoOptions
