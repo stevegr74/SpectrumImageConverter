@@ -4,7 +4,7 @@ The GUI owns widgets, interaction state and preview scheduling. Conversion and
 file-generation behaviour remains in the application/core modules.
 """
 
-def gui():
+def gui(api=None):
     # Import at invocation time to keep the presentation layer out of the
     # command-line startup path and avoid an import cycle with the compatibility
     # facade in spectrum_converter.py.
@@ -13,18 +13,14 @@ def gui():
     from concurrent.futures import ThreadPoolExecutor
     from PIL import Image, ImageOps, ImageTk
 
-    from spectrum_converter import (
-        DITHER_MODES,
-        HEIGHT,
-        WIDTH,
-        PORTRAIT_PRESETS,
-        convert,
-        display_size,
-        load_folder_locations,
-        prepare_source_image,
-        render_prepared,
-        save_folder_locations,
-    )
+    from pathlib import Path
+    if api is None:
+        from application import api
+    DITHER_MODES, HEIGHT, WIDTH = api.DITHER_MODES, api.HEIGHT, api.WIDTH
+    PORTRAIT_PRESETS = api.PORTRAIT_PRESETS
+    convert, display_size = api.convert, api.display_size
+    load_folder_locations, save_folder_locations = api.load_folder_locations, api.save_folder_locations
+    prepare_source_image, render_prepared = api.prepare_source_image, api.render_prepared
 
     root = tk.Tk()
     root.title('Spectrum Image Converter')
@@ -49,7 +45,7 @@ def gui():
     style.configure('TButton', padding=(12, 7))
     style.configure('Primary.TButton', foreground='white', background='#2159a8', padding=(18, 9))
     style.map('Primary.TButton', background=[('disabled', '#b5c1d1'), ('active', '#184783')])
-    
+
     modes = {'Portrait': 'portrait', 'Colour': 'color',
              'Monochrome': 'mono', 'Colour + monochrome': 'both'}
     display_labels = {'Standard (8x8)': 'standard', 'Raster Multicolour (8x2)': 'multicolour'}
@@ -98,26 +94,26 @@ def gui():
     exporting = False
     export_future = None
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='spectrum-preview')
-    
+
     def active_size():
         return display_size(display_labels[display.get()])
-    
+
     def crop_box():
         return tuple(round(v) for v in crop) if manual.get() and crop else None
-    
+
     def settings():
         return (modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
                 strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()])
-    
+
     def render(im, values):
         variant, framing, adjustment, method, amount, box, which, look, screen_mode = values
         prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode)
         selected = ('mono' if which == 'Monochrome' else 'color') if variant == 'both' else variant
         return render_prepared(prepared, selected, method, amount, look, screen_mode)[1]
-    
+
     def set_enabled(widget, enabled, readonly=False):
         widget.configure(state=('readonly' if readonly else 'normal') if enabled else 'disabled')
-    
+
     def update_controls():
         native = display_labels[display.get()] == 'multicolour'
         target_frame.grid() if native else target_frame.grid_remove()
@@ -158,7 +154,7 @@ def gui():
                        else {'crop': 'Fills the screen without stretching; trims the edges.',
                              'contain': 'Keeps the complete photo and its shape; adds black bars.',
                              'stretch': 'Keeps the complete photo; changes its shape to fill the screen.'}[fits[fit.get()]])
-    
+
     def draw_source(event=None):
         nonlocal source_photo, scale, offset
         source_canvas.delete('all')
@@ -184,7 +180,7 @@ def gui():
             color = '#47ee9d' if manual.get() else '#74b9ff'
             source_canvas.create_rectangle(offset[0]+x0*scale, offset[1]+y0*scale,
                 offset[0]+x1*scale, offset[1]+y1*scale, outline=color, width=2, dash=(7, 4))
-    
+
     def draw_preview(event=None):
         nonlocal preview_photo
         preview_canvas.delete('all')
@@ -197,7 +193,7 @@ def gui():
         preview_photo = ImageTk.PhotoImage(preview_image.resize(
             (max(1,round(WIDTH*factor)), max(1,round(HEIGHT*factor))), Image.Resampling.NEAREST))
         preview_canvas.create_image(w/2, h/2, image=preview_photo)
-    
+
     def start_pending():
         nonlocal future, future_revision, pending
         if closed or exporting or future is not None or pending is None:
@@ -207,7 +203,7 @@ def gui():
         future = executor.submit(render, im, values)
         preview_status.set('Automatic: comparing looks...' if modes[mode.get()] == 'portrait' and preset_labels[portrait_preset.get()] == 'auto' else 'Rendering preview...')
         status.set('Rendering locally. You can keep adjusting the controls.')
-    
+
     def request_preview():
         nonlocal debounce, pending
         debounce = None
@@ -215,13 +211,13 @@ def gui():
             return
         pending = (revision, image.copy(), settings())
         start_pending()
-    
+
     def cancel_debounce():
         nonlocal debounce
         if debounce is not None:
             root.after_cancel(debounce)
             debounce = None
-    
+
     def settings_changed(*args):
         nonlocal revision, pending, debounce
         revision += 1
@@ -236,7 +232,7 @@ def gui():
                 status.set('Preview will update when you finish adjusting.')
             else:
                 status.set('Settings changed. Click Update preview to see the result.')
-    
+
     def display_changed(*args):
         nonlocal crop
         if image is not None and crop is not None:
@@ -247,7 +243,7 @@ def gui():
             cx,cy = (x0+x1)/2,(y0+y1)/2
             crop = clamp_box((cx-width/2,cy-height/2,cx+width/2,cy+height/2))
         settings_changed()
-    
+
     def auto_changed():
         nonlocal pending
         update_controls()
@@ -259,13 +255,13 @@ def gui():
             if rendered_revision != revision and image is not None:
                 preview_status.set('Preview out of date')
                 status.set('Auto update is off. Click Update preview after making changes.')
-    
+
     def manual_update():
         if auto.get() or image is None or exporting:
             return
         cancel_debounce()
         request_preview()
-    
+
     def poll():
         nonlocal future, rendered_revision, preview_image, exporting, export_future
         if closed:
@@ -307,7 +303,7 @@ def gui():
             if auto.get() and rendered_revision != revision:
                 request_preview()
         root.after(60, poll)
-    
+
     def reset_crop(notify=True):
         nonlocal crop
         if image is None:
@@ -320,17 +316,17 @@ def gui():
             settings_changed()
         else:
             draw_source()
-    
+
     def position(event):
         return (max(0, min(image.width, (event.x-offset[0])/scale)),
                 max(0, min(image.height, (event.y-offset[1])/scale)))
-    
+
     def clamp_box(box):
         x0, y0, x1, y1 = box
         w, h = min(image.width, x1-x0), min(image.height, y1-y0)
         x0, y0 = max(0, min(image.width-w, x0)), max(0, min(image.height-h, y0))
         return (x0, y0, x0+w, y0+h)
-    
+
     def crop_down(event):
         nonlocal drag
         if image is None or not manual.get():
@@ -338,7 +334,7 @@ def gui():
         x, y = position(event)
         kind = 'move' if crop and crop[0] <= x <= crop[2] and crop[1] <= y <= crop[3] else 'new'
         drag = (kind, x, y, crop)
-    
+
     def crop_move(event):
         nonlocal crop
         if drag is None or image is None or not manual.get():
@@ -357,11 +353,11 @@ def gui():
             x0, y0 = sx if x >= sx else sx-width, sy if y >= sy else sy-height
             crop = clamp_box((x0, y0, x0+width, y0+height))
         settings_changed()
-    
+
     def crop_up(event):
         nonlocal drag
         drag = None
-    
+
     def open_image():
         nonlocal image, source_path, preview_image, drag, input_path
         path = filedialog.askopenfilename(title='Open an image', initialdir=str(input_path), filetypes=[
@@ -381,13 +377,13 @@ def gui():
             remember_locations()
         except Exception as exc:
             messagebox.showerror('Cannot open image', str(exc), parent=root)
-    
+
     def remember_locations():
         try:
             save_folder_locations(input_path, output_path)
         except OSError as exc:
             status.set(f'Folders could not be remembered: {exc}')
-    
+
     def choose_output():
         nonlocal output_path
         path = filedialog.askdirectory(title='Choose export folder', initialdir=str(output_path))
@@ -395,7 +391,7 @@ def gui():
             output_path = Path(path)
             destination.set(str(output_path))
             remember_locations()
-    
+
     def export():
         nonlocal exporting, pending, export_future
         if image is None or exporting:
@@ -410,7 +406,7 @@ def gui():
             strength.get()/100, crop_box(), portrait_preset=preset_labels[portrait_preset.get()],
             display_mode=display_labels[display.get()],
             machine=machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k')
-    
+
     def close():
         nonlocal closed, pending
         closed = True
@@ -418,7 +414,7 @@ def gui():
         cancel_debounce()
         executor.shutdown(wait=False, cancel_futures=True)
         root.destroy()
-    
+
     root.columnconfigure(0, weight=1)
     root.rowconfigure(1, weight=1)
     header = ttk.Frame(root, padding=(20, 16, 20, 12))
@@ -451,7 +447,7 @@ def gui():
             controls_canvas.yview_moveto(0)
     sidebar.bind('<Configure>', resize_controls)
     controls_canvas.bind('<Configure>', resize_controls)
-    
+
     def scroll_controls(event):
         widget = event.widget
         while widget is not None:
@@ -507,10 +503,10 @@ def gui():
     ttk.Label(contrast_row, textvariable=contrast_text, style='Muted.TLabel').pack(side='right')
     contrast_slider = ttk.Scale(sidebar, variable=contrast, from_=0.5, to=2)
     contrast_slider.grid(row=16, column=0, sticky='ew', pady=(3,0))
-    
+
     adjustment_widgets = [widget for widget in sidebar.winfo_children()
                           if widget.grid_info() and int(widget.grid_info()['row']) >= 9]
-    
+
     images = ttk.Frame(body)
     images.grid(row=0, column=1, sticky='nsew')
     images.columnconfigure((0,1), weight=1, uniform='images')
@@ -554,7 +550,7 @@ def gui():
     ttk.Checkbutton(preview_actions, text='Auto update preview', variable=auto, command=auto_changed).pack(side='left')
     update_button = ttk.Button(preview_actions, text='Update preview', command=manual_update)
     update_button.pack(side='right')
-    
+
     footer = ttk.Frame(root, padding=(20,14,20,16))
     footer.grid(row=2, column=0, sticky='ew')
     footer.columnconfigure(1, weight=1)
