@@ -11,8 +11,12 @@ def gui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
     from concurrent.futures import ThreadPoolExecutor
+    from PIL import Image, ImageOps, ImageTk
 
     from spectrum_converter import (
+        DITHER_MODES,
+        HEIGHT,
+        WIDTH,
         PORTRAIT_PRESETS,
         convert,
         display_size,
@@ -22,10 +26,6 @@ def gui():
         save_folder_locations,
     )
 
-    import tkinter as tk
-    from tkinter import filedialog, messagebox, ttk
-    from concurrent.futures import ThreadPoolExecutor
-    
     root = tk.Tk()
     root.title('Spectrum Image Converter')
     root.geometry(f'{min(1360, root.winfo_screenwidth()-60)}x{min(850, root.winfo_screenheight()-80)}')
