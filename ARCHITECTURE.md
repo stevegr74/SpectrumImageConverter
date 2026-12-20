@@ -64,8 +64,9 @@ default, framing precedes a bounded settings comparison, and GUI/CLI/export use
 the same selection. Manual-look hashes remain unchanged. Auto update preview is
 independent of automatic image settings.
 
-Private reviewed profiles are optional and matched by oriented source pixels.
-`--no-profiles` bypasses lookup completely; the profile-free audit executes the
+Normal GUI, CLI, service and selector calls never load saved profiles. Explicit
+Python opt-in remains available and matches by oriented source pixels.
+`--no-profiles` is a compatibility flag; the profile-free audit executes the
 real export path and compares actual Derby CPU/ULA captures. The cropper uses
 OpenCV's bundled face cascade for close portraits and conservative context for
 other scenes. It does not identify people, apply facial landmark weights, or send

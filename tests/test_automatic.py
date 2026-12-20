@@ -61,7 +61,12 @@ class AutomaticTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);source=root/'subject.png';image.save(source)
             with patch('application.automatic.load_profiles',side_effect=AssertionError('Profile registry was read')):
-                files=converter.convert(source,root/'output',use_profiles=False)
+                # Both the direct selector and normal export must ignore a
+                # registry even when the caller supplies no bypass flag.
+                direct=select_automatic(image)
+                files=converter.convert(source,root/'output')
+            self.assertEqual(direct.selection['settings_origin'],'render comparison')
+            self.assertEqual(len(direct.selection['candidates']),6)
             metadata=json.loads(next(p for p in files if p.suffix=='.json').read_text())
             self.assertFalse(metadata['automatic_profiles_enabled'])
             self.assertEqual(metadata['automatic']['settings_origin'],'render comparison')
@@ -115,12 +120,11 @@ class AutomaticTests(unittest.TestCase):
 
     def test_default_export_is_automatic_128k_raster_with_matching_preview(self):
         image=fixture()
-        profile={image_fingerprint(image):{'crop_box':[60,50,180,250],
-                    'settings':{'multicolour':{'preset':'photo'}}}}
-        expected=select_automatic(image,profiles=profile)
+        with patch('application.automatic.load_profiles',side_effect=AssertionError('Default analysis loaded saved profiles')):
+            expected=select_automatic(image)
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);source=root/'renamed.png';image.save(source)
-            with patch('application.automatic.load_profiles',return_value=profile), \
+            with patch('application.automatic.load_profiles',side_effect=AssertionError('Default export loaded saved profiles')), \
                  patch('application.service.load_folder_locations',return_value={'output_dir':root/'remembered'}):
                 files=converter.convert(source)
             self.assertTrue(all(p.parent==root/'remembered' for p in files))
@@ -128,9 +132,10 @@ class AutomaticTests(unittest.TestCase):
             self.assertEqual(snapshot.stat().st_size,131103)
             self.assertIn('_automatic_multicolour_128k',snapshot.stem)
             metadata=json.loads(next(p for p in files if p.suffix=='.json').read_text())
-            self.assertEqual(metadata['automatic']['crop_box'],[60,50,180,250])
-            self.assertEqual(metadata['automatic']['settings_origin'],'reviewed')
-            self.assertEqual(metadata['portrait_preset'],'photo')
+            self.assertEqual(metadata['automatic']['crop_box'],list(expected.selection['crop_box']))
+            self.assertEqual(metadata['automatic']['settings_origin'],'render comparison')
+            self.assertFalse(metadata['automatic_profiles_enabled'])
+            self.assertEqual(metadata['portrait_preset'],expected.selection['preset'])
             preview=Image.open(next(p for p in files if p.name.endswith('_preview.png') and 'fallback' not in p.name))
             self.assertEqual(preview.resize((256,192),Image.Resampling.NEAREST).tobytes(),expected.preview.tobytes())
             data=next(p for p in files if p.suffix=='.ifl').read_bytes()
@@ -146,7 +151,7 @@ class AutomaticTests(unittest.TestCase):
             with patch('application.automatic.load_profiles',return_value=profile):
                 for display,size in (('standard',49179),('gigascreen',131103)):
                     with self.subTest(display=display):
-                        files=converter.convert(source,root/display,display_mode=display)
+                        files=converter.convert(source,root/display,display_mode=display,use_profiles=True)
                         self.assertEqual(next(p for p in files if p.suffix=='.sna').stat().st_size,size)
                         metadata=json.loads(next(p for p in files if p.suffix=='.json').read_text())
                         self.assertEqual(metadata['automatic']['settings_origin'],'reviewed')
@@ -163,6 +168,7 @@ class AutomaticTests(unittest.TestCase):
         with patch.object(converter,'convert',return_value=[]) as convert:
             converter.main(['example.png'])
             self.assertTrue(convert.call_args.kwargs['automatic'])
+            self.assertFalse(convert.call_args.kwargs['use_profiles'])
             converter.main(['example.png','--no-profiles'])
             self.assertTrue(convert.call_args.kwargs['automatic'])
             self.assertFalse(convert.call_args.kwargs['use_profiles'])

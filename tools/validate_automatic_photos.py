@@ -1,7 +1,7 @@
 """Profile-free end-to-end photo audit: exports, crop sheets and Derby frames.
 
-No recipe/profile is read. Each export explicitly disables profile lookup and
-must report a real rendering comparison. Reports and private photos stay local.
+No recipe/profile is read. Each export uses the ordinary conversion defaults
+and must report profile-free rendering comparison. Reports/photos stay local.
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor,as_completed
@@ -19,7 +19,7 @@ from application.api import convert
 
 
 def export_one(source,output):
-    files=convert(source,output,automatic=True,use_profiles=False)
+    files=convert(source,output)
     metadata=json.loads(next(p for p in files if p.name.endswith('_settings.json')).read_text())
     selection=metadata['automatic']
     if metadata['automatic_profiles_enabled'] or selection['settings_origin']!='render comparison' or len(selection['candidates'])!=6:

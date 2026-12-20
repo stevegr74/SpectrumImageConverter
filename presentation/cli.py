@@ -16,7 +16,7 @@ def main(argv=None, api=None):
     automation.add_argument('--automatic',dest='automatic',action='store_true',help='Choose subject crop and image settings (default when no manual settings are supplied)')
     automation.add_argument('--manual',dest='automatic',action='store_false',help='Use manual framing and conversion controls')
     parser.set_defaults(automatic=None)
-    parser.add_argument('--no-profiles',action='store_true',help='Analyse pixels without loading saved crops/settings')
+    parser.add_argument('--no-profiles',action='store_true',help='Analyse without saved crops/settings (already the default; retained for compatibility)')
     parser.add_argument('--mode', choices=('both','color','mono','portrait'))
     parser.add_argument('--portrait-preset', choices=tuple(PORTRAIT_PRESETS),
                         help='Select a manual portrait look')
@@ -84,7 +84,7 @@ def main(argv=None, api=None):
                                     'None' if args.no_dither else args.dither, 1. if args.strength is None else args.strength,
                                     args.crop_box, args.portrait_preset, args.display, args.machine,
                                     photo_options=photo_options, gigascreen_options=gigascreen_options,automatic=automatic,
-                                    use_profiles=not args.no_profiles):
+                                    use_profiles=False):
                     print(path)
             except Exception as exc:
                 print(f'ERROR: {item}: {exc}', file=sys.stderr)

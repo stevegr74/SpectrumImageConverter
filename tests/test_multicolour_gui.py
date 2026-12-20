@@ -78,6 +78,7 @@ class MulticolourGuiTests(unittest.TestCase):
                                     self.assertEqual(tuple(root.tk.call(photo,'get',x,y)),expected.getpixel((x,y)))
                             metadata=json.loads(next(output.glob('*_settings.json')).read_text())
                             self.assertEqual(metadata['automatic']['settings_origin'],'render comparison')
+                            self.assertFalse(metadata['automatic_profiles_enabled'])
                             checks['Manual crop'].invoke();buttons['Reset'].invoke();stage[0]=2
                         elif stage[0]==2 and 'Preview up to date' in texts:
                             export_button.invoke();stage[0]=3
@@ -115,6 +116,7 @@ class MulticolourGuiTests(unittest.TestCase):
                 buttons['Open image...'].invoke();root.after(50,poll);real_loop(root)
 
             with patch.object(tk.Tk,'mainloop',exercise), \
+                 patch('application.automatic.load_profiles',side_effect=AssertionError('GUI loaded saved profiles')), \
                  patch.object(filedialog,'askopenfilename',return_value=str(source)), \
                  patch.object(filedialog,'askdirectory',return_value=str(output)), \
                  patch.object(converter,'save_folder_locations'), \
