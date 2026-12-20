@@ -63,14 +63,14 @@ def _temporal(frames,region):
 def select_automatic(image, display_mode='multicolour', crop_box=None, profiles=None):
     """Choose framing before scoring settings, so blank/easy crops cannot win.
 
-    Reviewed crops/settings are matched by oriented pixels, never by filename.
-    A manual crop overrides both reviewed and detected geometry. Unseen images
-    use conservative background separation and an explicit rendering comparison.
+    By default, no saved profiles are loaded. Explicitly supplied profile data
+    is matched by oriented pixels, never by filename. A manual crop overrides
+    both supplied and detected geometry. Normal calls analyse source pixels.
     """
     display_size(display_mode)
     source=ImageOps.exif_transpose(image).convert('RGB')
     fingerprint=image_fingerprint(source)
-    profiles=load_profiles() if profiles is None else profiles
+    profiles={} if profiles is None else profiles
     if not isinstance(profiles,dict):
         profiles={}
     profile=profiles.get(fingerprint,{})

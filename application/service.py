@@ -11,11 +11,12 @@ from .settings import load_folder_locations
 def convert(path, outdir=None, mode=None, fit=None, contrast=1.0,
             dither=None, strength=1.0, crop_box=None, portrait_preset=None,
             display_mode='multicolour', machine=None, photo_options=None, gigascreen_options=None,
-            automatic=None, use_profiles=True):
+            automatic=None, use_profiles=False):
     """Export to the remembered folder, defaulting to automatic 128K raster.
 
     Explicit style/adjustment arguments select the manual path unless automatic
     is specified. A crop alone overrides framing while keeping automatic settings.
+    Saved profiles are ignored unless the caller explicitly opts in.
     """
     display_size(display_mode)
     if automatic is None:
@@ -41,8 +42,8 @@ def convert(path, outdir=None, mode=None, fit=None, contrast=1.0,
     target.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as original:
         if automatic:
-            from .automatic import select_automatic
-            selected=select_automatic(original,display_mode,crop_box,profiles=None if use_profiles else {})
+            from .automatic import select_automatic,load_profiles
+            selected=select_automatic(original,display_mode,crop_box,profiles=load_profiles() if use_profiles else {})
             im=selected.prepared
             portrait_preset=selected.selection['preset']
             fit='contain';crop_box=selected.selection['crop_box']

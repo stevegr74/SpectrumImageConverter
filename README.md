@@ -40,7 +40,7 @@ black bars cannot improve a candidate's score. Preview and export share the same
 cached selection. This is a finite comparison rather than a universal optimum.
 Automatic Gigascreen instead compares its three established colour looks at
 penalties .18, .22, .24 and .3, balancing relative fidelity loss and luminance
-change. Reviewed Gigascreen profiles retain the prior per-image selections.
+change. Normal conversion analyses every image without consulting saved profiles.
 
 For new images, OpenCV's bundled local face detector frames close portraits with
 hair and shoulder context. Small faces and group scenes do not trigger a tight
@@ -49,10 +49,11 @@ busy or ambiguous scenes keep the complete photo. This detects faces, not
 identities. Inspect the visible crop and override it if needed. There are no
 photo uploads or separate model downloads; the detector ships with OpenCV.
 
-The eleven reviewed photographs have private, pixel-matched crops and settings in
-the ignored `image_profiles.json`. Renaming a photo retains its reviewed profile;
-different pixels do not inherit another photo's crop. Without a reviewed profile,
-the normal analysis runs. Profiles contain settings and fingerprints, not pictures.
+Saved profiles are ignored by default in the GUI, CLI and Python API, including
+for previously reviewed photographs. Cropping and rendering settings come from
+pixel analysis. A legacy `image_profiles.json` may remain locally, but is never
+loaded by normal conversion. Explicit Python callers can still opt in using
+`convert(..., use_profiles=True)` or supply a profile dictionary to the selector.
 
 The last input and output folders are remembered in the local
 `converter_settings.json`. Project-relative locations survive moving or renaming
@@ -202,14 +203,15 @@ keys are `photo`, `studio`, `balanced`, `mono-detail`, `reference`,
 `reference-soft`, `vivid`, `equalised`, and `perceptual` (Standard/Raster only). Crop coordinates refer to the
 EXIF-oriented source image. Explicit crop coordinates override framing.
 
-Use `--no-profiles` to test automatic analysis without reading saved crops/settings.
+Profile-free analysis is the default; `--no-profiles` remains accepted for existing
+scripts but is no longer necessary to bypass saved crops/settings.
 To audit every input and capture the results in the local Derby emulator:
 
 ```powershell
 python tools/validate_automatic_photos.py --harness C:/path/to/Derby.ManualHarness.dll
 ```
 
-The audit exports every supported image with profiles explicitly disabled, checks
+The audit exports every supported image using ordinary profile-free defaults, checks
 that six rendering settings were compared, and verifies completed Derby frames
 60 and 61 pixel-for-pixel after palette normalization. Crop overlays, results and
 actual emulator captures stay under ignored `Output/profile_free/`.
