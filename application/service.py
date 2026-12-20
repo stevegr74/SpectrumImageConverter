@@ -1,16 +1,31 @@
 """Conversion file service."""
 from pathlib import Path
+import json
 from PIL import Image, ImageOps
 from spectrum.encoding import display_size
 from exporters.providers import EXPORTERS
 from .conversion import prepare_source_image, render_prepared
+from .settings import load_folder_locations
 
 
-def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
-            dither=None, strength=1.0, crop_box=None, portrait_preset='photo',
-            display_mode='standard', machine=None, photo_options=None, gigascreen_options=None):
+def convert(path, outdir=None, mode=None, fit=None, contrast=1.0,
+            dither=None, strength=1.0, crop_box=None, portrait_preset=None,
+            display_mode='multicolour', machine=None, photo_options=None, gigascreen_options=None,
+            automatic=None, use_profiles=True):
+    """Export to the remembered folder, defaulting to automatic 128K raster.
+
+    Explicit style/adjustment arguments select the manual path unless automatic
+    is specified. A crop alone overrides framing while keeping automatic settings.
+    """
     display_size(display_mode)
-    machine = ('128k' if display_mode == 'gigascreen' else '48k') if machine is None else machine
+    if automatic is None:
+        automatic=(mode is None and fit is None and portrait_preset is None and dither is None
+                   and contrast==1 and strength==1 and photo_options is None and gigascreen_options is None)
+    if automatic and (mode not in (None,'portrait') or fit is not None or portrait_preset is not None
+                      or dither is not None or contrast!=1 or strength!=1 or photo_options is not None or gigascreen_options is not None):
+        raise ValueError('Automatic conversion chooses style and adjustments; disable it to supply manual settings')
+    mode=mode or 'portrait';fit=fit or 'crop';portrait_preset=portrait_preset or 'photo'
+    machine = ('48k' if display_mode == 'standard' else '128k') if machine is None else machine
     if gigascreen_options is not None and display_mode != 'gigascreen':
         raise ValueError('Gigascreen options require Gigascreen output mode')
     if photo_options is not None and not (mode == 'portrait' and portrait_preset == 'perceptual'):
@@ -22,18 +37,26 @@ def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(source)
-    target = Path(outdir) if outdir else source.parent
+    target = Path(outdir) if outdir else load_folder_locations()['output_dir']
     target.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as original:
-        im = prepare_source_image(ImageOps.exif_transpose(original), mode, fit, contrast,
-                                  crop_box, portrait_preset, display_mode, photo_options, gigascreen_options)
+        if automatic:
+            from .automatic import select_automatic
+            selected=select_automatic(original,display_mode,crop_box,profiles=None if use_profiles else {})
+            im=selected.prepared
+            portrait_preset=selected.selection['preset']
+            fit='contain';crop_box=selected.selection['crop_box']
+        else:
+            im = prepare_source_image(ImageOps.exif_transpose(original), mode, fit, contrast,
+                                      crop_box, portrait_preset, display_mode, photo_options, gigascreen_options)
     outputs = []
     modes = ('color','mono') if mode == 'both' else (mode,)
     for variant in modes:
         method = dither or ('Floyd-Steinberg' if variant == 'mono' else 'Bayer 4x4')
-        screen, preview = render_prepared(im, variant, method, strength, portrait_preset, display_mode)
-        stem = source.stem + '_' + variant
-        if variant == 'portrait' and portrait_preset != 'photo':
+        screen, preview = ((selected.screen,selected.preview) if automatic else
+            render_prepared(im, variant, method, strength, portrait_preset, display_mode))
+        stem = source.stem + ('_automatic' if automatic else '_' + variant)
+        if not automatic and variant == 'portrait' and portrait_preset != 'photo':
             stem += '_' + portrait_preset
         chosen = portrait_preset
         fallback = (render_prepared(im, variant, method, strength, chosen)
@@ -56,9 +79,16 @@ def convert(path, outdir=None, mode='both', fit='crop', contrast=1.0,
             from gigascreen.options import GigascreenOptions
             context['gigascreen_options'] = asdict(im.info.get('_gigascreen_options') or GigascreenOptions())
             context['dither'] = preview.info['gigascreen_dither']
+        if automatic:
+            context['automatic']=selected.selection
+            context['automatic_profiles_enabled']=bool(use_profiles)
         stem += exporter.suffix(machine)
         for extension, data in exporter.files(screen, preview, machine, context, fallback).items():
             dest = target/(stem+extension)
             dest.write_bytes(data)
+            outputs.append(dest)
+        if automatic:
+            dest=target/(stem+'_settings.json')
+            dest.write_text(json.dumps(dict(context,display=display_mode,machine=machine),indent=2)+'\n',encoding='utf-8')
             outputs.append(dest)
     return outputs

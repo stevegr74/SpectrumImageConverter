@@ -9,11 +9,11 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-%CONVERTER_PYTHON% -c "import PIL; assert int(PIL.__version__.split('.')[0]) == 13" >nul 2>&1
+%CONVERTER_PYTHON% -c "import PIL, cv2; assert int(PIL.__version__.split('.')[0]) == 13" >nul 2>&1
 if errorlevel 1 (
- echo Installing Pillow...
+ echo Installing converter dependencies...
  %CONVERTER_PYTHON% -m pip install -r "%~dp0requirements.txt"
- if errorlevel 1 (echo Pillow installation failed. & pause & exit /b 1)
+ if errorlevel 1 (echo Dependency installation failed. & pause & exit /b 1)
 )
 %CONVERTER_PYTHON% spectrum_converter.py
 if errorlevel 1 pause

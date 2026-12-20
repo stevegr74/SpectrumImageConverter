@@ -7,35 +7,60 @@ other images into standard screens, running **8x2 multicolour** pictures or
 
 ## Run
 
-Requires Python 3.11 or newer and Pillow 13.
+Requires Python 3.11 or newer, Pillow 13 and OpenCV headless 4.12 or newer.
 
 ```powershell
 python -m pip install -r requirements.txt
 python spectrum_converter.py
 ```
 
-On Windows, double-click `Start_Converter.bat`. It checks Python and installs Pillow
-if required. Conversion is entirely local once dependencies are installed.
+On Windows, double-click `Start_Converter.bat`. It checks Python and installs the
+required packages when missing. Conversion is entirely local once dependencies are installed.
 
 ## Desktop workflow
 
-1. Open an image. The application remembers your input folder.
-2. Choose Portrait, Colour, Monochrome, or Colour + monochrome.
-   Under **Conversion**, choose an **Output mode**: **Standard (8x8)** or
-   **Raster Multicolour (8x2)** or **Gigascreen (128K)**. Raster Multicolour asks for the matching
-   **48K PAL** or **128K PAL** target. Gigascreen requires 128K PAL.
-3. Choose Crop to fill, Fit whole image, Stretch to fill, or a manual crop matching
-   the selected display area.
-4. Enable Auto update preview, or turn it off to use Update preview / F5.
-5. Choose an export folder and export the picture files and, for multicolour, its developer pack.
+1. Open an image. **Raster Multicolour (8x2), 128K PAL and Automatic image settings**
+   are selected by default.
+2. Wait for the background analysis. The blue outline shows the chosen source crop;
+   the preview and description show the selected rendering. Cropped subjects keep
+   their proportions, with black bars where needed.
+3. Export to the remembered output folder. Automatic exports include a settings JSON
+   and the selected crop/settings in their developer manifest. Sources are unchanged.
+
+Enable **Manual crop** to override just the crop while retaining automatic image
+settings. Untick **Automatic image settings** for full control over conversion style,
+portrait look, framing and adjustments. Standard and Gigascreen remain available,
+as does the raster 48K PAL target. Auto update preview controls when previews refresh;
+it is independent of automatic image selection.
+
+Automatic conversion first chooses framing, then compares Preserve photo colours,
+Studio, Balanced and three Perceptual detail strengths against the ungraded crop.
+Colour, local structure and edges are assessed only within the image content, so
+black bars cannot improve a candidate's score. Preview and export share the same
+cached selection. This is a finite comparison rather than a universal optimum.
+Automatic Gigascreen instead compares its three established colour looks at
+penalties .18, .22, .24 and .3, balancing relative fidelity loss and luminance
+change. Reviewed Gigascreen profiles retain the prior per-image selections.
+
+For new images, OpenCV's bundled local face detector frames close portraits with
+hair and shoulder context. Small faces and group scenes do not trigger a tight
+headshot. Background separation retains generous context around other subjects;
+busy or ambiguous scenes keep the complete photo. This detects faces, not
+identities. Inspect the visible crop and override it if needed. There are no
+photo uploads or separate model downloads; the detector ships with OpenCV.
+
+The eleven reviewed photographs have private, pixel-matched crops and settings in
+the ignored `image_profiles.json`. Renaming a photo retains its reviewed profile;
+different pixels do not inherit another photo's crop. Without a reviewed profile,
+the normal analysis runs. Profiles contain settings and fingerprints, not pictures.
 
 The last input and output folders are remembered in the local
 `converter_settings.json`. Project-relative locations survive moving or renaming
 the project. This settings file is excluded from Git.
 
-Update preview and F5 are disabled while Auto update preview is on. Auto update
-preview remains available; the expensive Automatic portrait-look search has been
-removed. Choose a portrait look directly; Preserve photo colours is the default.
+Update preview and F5 are disabled while Auto update preview is on. Analyses run
+in the background, and recently completed selections are reused during export.
+With automatic image settings off, Preserve photo colours is the initial manual look.
 
 Previews and exports run in the background. Unavailable controls are hidden or
 disabled. Ctrl+O opens an image. In Colour + monochrome mode, choose which version
@@ -101,8 +126,9 @@ are included; no private photographs are bundled.
 | Vivid (original) | Stronger saturation, contrast and sharpening. |
 | Equalised (experimental) | Histogram equalisation with a deliberately stylised result. |
 
-Portrait looks are selected manually. No background search renders every look.
-The independent Auto update preview checkbox still refreshes the selected look.
+With automatic image settings off, portrait looks are selected manually. Automatic
+mode compares a bounded selection of looks and detail strengths. The independent
+Auto update preview checkbox controls refreshing in both modes.
 
 Portrait processing settings are set by the look. Other conversion modes expose
 dithering, strength and contrast controls.
@@ -119,6 +145,10 @@ requires **128K PAL**; selecting 48K is rejected. The two frames have independen
 bitmap/attribute data. Colour / flicker trade-off offers **More colours** (penalty 0),
 **Balanced** (.06) or **Less flicker** (.3). Increasing the penalty sacrifices some
 blended colour accuracy to reduce temporal contrast; it does not promise no flicker.
+The desktop picker also offers intermediate penalties from .12 through .24 for
+finer adjustment. In the current squared-error optimizer, penalties above .25
+favor static endpoints; the .3 option produced identical frames in the local photo
+checks. Compare both actual frames, rather than judging only the blended PNG.
 
 The preview selector offers **Blended estimate**, **Frame A**, **Frame B** and
 **Alternating frames**. The estimate is a 50/50 encoded-RGB average, not the actual
@@ -147,6 +177,11 @@ python spectrum_converter.py image.jpg --mode portrait --display gigascreen --gi
 ## Command line
 
 ```powershell
+python spectrum_converter.py image.jpg
+python spectrum_converter.py image.jpg --no-profiles
+python spectrum_converter.py "Input/*.jpg" -o Output
+python spectrum_converter.py image.jpg --crop-box 20 10 320 235
+python spectrum_converter.py image.jpg --manual --display standard --mode portrait
 python spectrum_converter.py image.jpg --mode portrait --portrait-preset photo -o Output
 python spectrum_converter.py image.jpg --mode portrait --portrait-preset studio --fit contain
 python spectrum_converter.py image.jpg --mode portrait --portrait-preset reference
@@ -158,11 +193,26 @@ python spectrum_converter.py image.jpg --crop-box 20 10 320 235
 python spectrum_converter.py "Input/*.jpg" --mode both -o Output
 ```
 
-Run `python spectrum_converter.py --help` for all options. CLI modes default to
-`both`; the GUI defaults to Portrait with Preserve photo colours. Portrait preset
+Run `python spectrum_converter.py --help` for all options. CLI and GUI default to
+automatic 128K raster multicolour and the remembered output folder. Explicit manual
+look/style/adjustment flags select manual mode; `--automatic` and `--manual` make
+the choice explicit. `--crop-box` alone overrides automatic cropping without
+disabling automatic settings. Portrait preset
 keys are `photo`, `studio`, `balanced`, `mono-detail`, `reference`,
 `reference-soft`, `vivid`, `equalised`, and `perceptual` (Standard/Raster only). Crop coordinates refer to the
 EXIF-oriented source image. Explicit crop coordinates override framing.
+
+Use `--no-profiles` to test automatic analysis without reading saved crops/settings.
+To audit every input and capture the results in the local Derby emulator:
+
+```powershell
+python tools/validate_automatic_photos.py --harness C:/path/to/Derby.ManualHarness.dll
+```
+
+The audit exports every supported image with profiles explicitly disabled, checks
+that six rendering settings were compared, and verifies completed Derby frames
+60 and 61 pixel-for-pixel after palette normalization. Crop overlays, results and
+actual emulator captures stay under ignored `Output/profile_free/`.
 
 ## Output and limitations
 
@@ -180,6 +230,45 @@ filenames. Use separate
 output folders to retain different framing versions.
 
 ## Tests
+
+To compare Gigascreen colour, detail and temporal contrast in the local Derby
+emulator, run:
+
+```powershell
+python tools/tune_gigascreen_flicker.py --harness C:/path/to/Derby.ManualHarness.dll
+```
+
+This uses `Output/recipes.json`, compares eight penalties and three colour looks,
+and executes every candidate in Derby at frames 60 and 61. A resumable report in
+`Output/flicker_study/index.html` shows actual frame captures and a documented
+per-image compromise between fidelity loss and remaining temporal contrast.
+Letterboxing is excluded from measurement. This is a heuristic shortlist, not a
+validated model of perceived flicker. Browser alternation is available on request
+in the report; its timing is separate from Derby playback. Existing exports are
+retained until the selections are reviewed and exported.
+
+After reviewing the per-image recommendations, export them with
+`python tools/export_flicker_selections.py`. This updates the main Output gallery
+and snapshots, and preserves the preceding batch under
+`Output/flicker_study/before_flicker_tuning/`.
+
+For reproducible local photo tuning, create a JSON object mapping input filenames
+to recipes with an optional `crop_box: [left, top, right, bottom]` (EXIF-oriented
+pixels) and `note`. Run:
+
+```powershell
+python tools/tune_photos.py --recipes Output/recipes.json --input Input --output Output
+```
+
+The batch tool crops each subject, then contains it without stretching. It compares
+three established looks and two perceptual preprocessing settings for 8x2 raster,
+plus three established Gigascreen looks. It ranks colour error, structure and edges
+against the ungraded crop, exports the winner in each mode for 128K PAL, and writes
+comparison sheets, source-crop thumbnails, `settings.json` and `candidates.json`.
+Gigascreen uses the default balanced flicker penalty (.06). Its blended estimate
+is scored; inspect alternating playback separately. Ranking is a useful shortlist,
+not a universal visual optimum. Recipes and all private images stay under ignored
+`Output/`. The chosen folders are also saved for the desktop application.
 
 ```powershell
 python -m unittest discover -s tests -v

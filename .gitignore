@@ -1,6 +1,7 @@
 # Local settings, private images and generated output
 /converter_settings.json
 /converter_settings.json.tmp
+/image_profiles.json
 /Input/*
 !/Input/.gitkeep
 /Output/*

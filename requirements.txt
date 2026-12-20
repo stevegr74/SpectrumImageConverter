@@ -1,1 +1,2 @@
 Pillow>=13.0,<14
+opencv-python-headless>=4.12,<5

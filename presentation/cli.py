@@ -11,19 +11,24 @@ def main(argv=None, api=None):
     PORTRAIT_PRESETS, DISPLAY_MODES, DITHER_MODES = api.PORTRAIT_PRESETS, api.DISPLAY_MODES, api.DITHER_MODES
     parser = argparse.ArgumentParser(description='Offline image to ZX Spectrum standard, raster multicolour or Gigascreen snapshots and developer packs.')
     parser.add_argument('images', nargs='*', help='Input images; omit to start the GUI.')
-    parser.add_argument('-o','--output', help='Output folder (default: alongside each input)')
-    parser.add_argument('--mode', choices=('both','color','mono','portrait'), default='both')
-    parser.add_argument('--portrait-preset', choices=tuple(PORTRAIT_PRESETS), default='photo',
-                        help='Portrait colour look (default: photo)')
-    parser.add_argument('--fit', choices=('crop','contain','stretch'), default='crop')
-    parser.add_argument('--display', '--display-mode', choices=DISPLAY_MODES, default='standard',
-                        help='Standard 8x8, raster 8x2, or 128K temporal Gigascreen')
+    parser.add_argument('-o','--output', help='Output folder (default: remembered export folder)')
+    automation=parser.add_mutually_exclusive_group()
+    automation.add_argument('--automatic',dest='automatic',action='store_true',help='Choose subject crop and image settings (default when no manual settings are supplied)')
+    automation.add_argument('--manual',dest='automatic',action='store_false',help='Use manual framing and conversion controls')
+    parser.set_defaults(automatic=None)
+    parser.add_argument('--no-profiles',action='store_true',help='Analyse pixels without loading saved crops/settings')
+    parser.add_argument('--mode', choices=('both','color','mono','portrait'))
+    parser.add_argument('--portrait-preset', choices=tuple(PORTRAIT_PRESETS),
+                        help='Select a manual portrait look')
+    parser.add_argument('--fit', choices=('crop','contain','stretch'))
+    parser.add_argument('--display', '--display-mode', choices=DISPLAY_MODES, default='multicolour',
+                        help='Output mode (default: raster multicolour)')
     parser.add_argument('--machine', choices=('48k','128k'), default=None,
-                        help='PAL target (default: Gigascreen 128k, otherwise 48k)')
-    parser.add_argument('--contrast', type=float, default=1.0)
+                        help='PAL target (default: 128k for raster/Gigascreen; standard 48k)')
+    parser.add_argument('--contrast', type=float)
     parser.add_argument('--no-dither', action='store_true')
     parser.add_argument('--dither', choices=DITHER_MODES, help='Dithering method')
-    parser.add_argument('--strength', type=float, default=1.0, help='Dithering strength, 0.0 to 1.5')
+    parser.add_argument('--strength', type=float, help='Dithering strength, 0.0 to 1.5')
     parser.add_argument('--crop-box', nargs=4, type=int, metavar=('LEFT','TOP','RIGHT','BOTTOM'), help='Crop rectangle in source image pixels')
     parser.add_argument('--photo-metric', choices=('lab', 'rgb'))
     parser.add_argument('--photo-no-edge', action='store_true')
@@ -35,20 +40,29 @@ def main(argv=None, api=None):
                         help='Detail region in 256x192 output coordinates, for the perceptual look')
     parser.add_argument('--gigascreen-flicker', type=float, help='Gigascreen temporal penalty, 0..1 (default .06)')
     args = parser.parse_args(argv)
+    manual_settings=any(value is not None for value in (args.mode,args.portrait_preset,args.fit,args.contrast,args.dither,args.strength,args.photo_metric,args.photo_detail,args.focus_box,args.gigascreen_flicker)) or any((args.no_dither,args.photo_no_edge,args.photo_no_denoise,args.photo_no_neighbours,args.photo_linear_light))
+    automatic=not manual_settings if args.automatic is None else args.automatic
+    if automatic and manual_settings:
+        parser.error('--automatic chooses the look and adjustments; use --manual for explicit settings')
+    if args.no_profiles and not automatic:
+        parser.error('--no-profiles applies to automatic conversion')
+    chosen_mode=args.mode or 'portrait'
+    chosen_look=args.portrait_preset or 'photo'
     gigascreen_options = None
     if args.gigascreen_flicker is not None and args.display != 'gigascreen':
         parser.error('--gigascreen-flicker requires --display gigascreen')
     if args.display == 'gigascreen':
-        if args.portrait_preset == 'perceptual' and args.mode == 'portrait':
+        if chosen_look == 'perceptual' and chosen_mode == 'portrait':
             parser.error('Perceptual photo currently supports Standard and Raster Multicolour only')
         try:
-            gigascreen_options = api.GigascreenOptions(.06 if args.gigascreen_flicker is None else args.gigascreen_flicker)
+            if not automatic:
+                gigascreen_options = api.GigascreenOptions(.06 if args.gigascreen_flicker is None else args.gigascreen_flicker)
         except ValueError as exc:
             parser.error(str(exc))
     has_photo_options = (args.photo_metric is not None or args.photo_no_edge or args.photo_no_denoise
                          or args.photo_detail is not None or args.photo_no_neighbours
                          or args.photo_linear_light or args.focus_box is not None)
-    perceptual = args.mode == 'portrait' and args.portrait_preset == 'perceptual'
+    perceptual = chosen_mode == 'portrait' and chosen_look == 'perceptual'
     if has_photo_options and not perceptual:
         parser.error('Photo options require --mode portrait --portrait-preset perceptual')
     photo_options = None
@@ -66,7 +80,11 @@ def main(argv=None, api=None):
     else:
         for item in (matched for pattern in args.images for matched in (glob.glob(pattern) or [pattern])):
             try:
-                for path in convert(item, args.output, args.mode, args.fit, args.contrast, 'None' if args.no_dither else args.dither, args.strength, args.crop_box, args.portrait_preset, args.display, args.machine, photo_options=photo_options, gigascreen_options=gigascreen_options):
+                for path in convert(item, args.output, args.mode, args.fit, 1. if args.contrast is None else args.contrast,
+                                    'None' if args.no_dither else args.dither, 1. if args.strength is None else args.strength,
+                                    args.crop_box, args.portrait_preset, args.display, args.machine,
+                                    photo_options=photo_options, gigascreen_options=gigascreen_options,automatic=automatic,
+                                    use_profiles=not args.no_profiles):
                     print(path)
             except Exception as exc:
                 print(f'ERROR: {item}: {exc}', file=sys.stderr)

@@ -1,10 +1,14 @@
 # Experimental photographic conversion
 
-Select **Portrait > Perceptual photo (experimental)** for the review's new pipeline.
+Untick **Automatic image settings**, then select **Portrait > Perceptual photo (experimental)**
+to adjust the photographic pipeline manually. Automatic mode compares this pipeline
+at three detail strengths alongside established colour looks.
 It supports both Standard and Raster Multicolour. Gigascreen uses its own paired-frame
-converter, so this experimental look and its controls are unavailable in that mode. Existing manual looks retain their original output. Portrait looks are selected
-manually; Auto update preview refreshes only the selected look.
-No image uploads, model downloads, GPU or extra dependencies are required.
+converter, so this experimental look and its controls are unavailable in that mode.
+Existing manual looks retain their original output. Auto update preview controls
+refreshing in both automatic and manual modes.
+No image uploads, separate model downloads, GPU or dependencies beyond the normal
+converter requirements are needed.
 
 ## Controls
 
@@ -69,8 +73,9 @@ Keep all private benchmark outputs under ignored `Output/`; do not upload them.
 
 The new pipeline is deliberately optional. It may produce colour/detail trade-offs,
 including coarser contours and texture. Compare the actual pictures and retain an
-established look when it is preferable. Local face detection remains optional future
-research; no untested automatic landmark weights are claimed.
+established look when it is preferable. Automatic framing now uses local face
+detection for close portraits, but does not identify people or apply automatic
+landmark weights to the photographic renderer.
 
 ## Local five-picture check
 
