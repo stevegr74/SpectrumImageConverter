@@ -21,9 +21,12 @@ required packages when missing. Conversion is entirely local once dependencies a
 
 1. Open an image. **Raster Multicolour (8x2), 128K PAL and Automatic image settings**
    are selected by default.
-2. Wait for the background analysis. The blue outline shows the chosen source crop;
-   the preview and description show the selected rendering. Cropped subjects keep
-   their proportions, with black bars where needed.
+2. The first completed rendering appears while background analysis continues.
+   A progress counter shows how many settings have been compared; this initial
+   preview is provisional until **Preview up to date** appears. The blue outline
+   shows the chosen source crop. Cropped subjects keep their proportions, with
+   black bars where needed. New images start automatically without toggling Auto
+   update preview.
 3. Export to the remembered output folder. Automatic exports include a settings JSON
    and the selected crop/settings in their developer manifest. Sources are unchanged.
 
@@ -59,8 +62,9 @@ The last input and output folders are remembered in the local
 `converter_settings.json`. Project-relative locations survive moving or renaming
 the project. This settings file is excluded from Git.
 
-Update preview and F5 are disabled while Auto update preview is on. Analyses run
-in the background, and recently completed selections are reused during export.
+Update preview and F5 are normally disabled while Auto update preview is on;
+after a preview failure they become available to retry without switching it off.
+Analyses run in the background, and recently completed selections are reused during export.
 With automatic image settings off, Preserve photo colours is the initial manual look.
 
 Previews and exports run in the background. Unavailable controls are hidden or

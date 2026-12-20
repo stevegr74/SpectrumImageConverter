@@ -11,6 +11,7 @@ def gui(api=None):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
     from concurrent.futures import ThreadPoolExecutor
+    from queue import Queue,Empty
     from PIL import Image, ImageOps, ImageTk
 
     from pathlib import Path
@@ -115,6 +116,7 @@ def gui(api=None):
     closed = False
     exporting = False
     export_future = None
+    progress_updates = Queue()
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='spectrum-preview')
 
     def active_size():
@@ -137,10 +139,11 @@ def gui(api=None):
         return (modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
                 strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()], photo_settings(), giga_settings(), automatic_settings.get())
 
-    def render(im, values):
+    def render(im, values, render_revision):
         variant, framing, adjustment, method, amount, box, which, look, screen_mode, photo_options, giga_options, automatic = values
         if automatic:
-            return api.select_automatic(im,screen_mode,box).preview
+            return api.select_automatic(im,screen_mode,box,
+                progress=lambda update:progress_updates.put((render_revision,update))).preview
         prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode, photo_options, giga_options)
         selected = ('mono' if which == 'Monochrome' else 'color') if variant == 'both' else variant
         return render_prepared(prepared, selected, method, amount, look, screen_mode, giga_options)[1]
@@ -193,7 +196,8 @@ def gui(api=None):
         set_enabled(fit_picker, not manual.get() and not automatic, True)
         set_enabled(manual_check, image is not None)
         set_enabled(reset_button, image is not None and manual.get())
-        set_enabled(update_button, image is not None and not exporting and not auto.get())
+        set_enabled(update_button, image is not None and not exporting and
+                    (not auto.get() or preview_status.get()=='Preview failed'))
         set_enabled(export_button, image is not None and not exporting)
         set_enabled(preview_picker, not automatic and modes[mode.get()] == 'both', True)
         if not automatic and modes[mode.get()] == 'both':
@@ -241,7 +245,8 @@ def gui(api=None):
         preview_canvas.delete('all')
         w, h = preview_canvas.winfo_width(), preview_canvas.winfo_height()
         if preview_image is None:
-            preview_canvas.create_text(w/2, h/2, text='Your Spectrum preview\nwill appear here',
+            text=preview_status.get() if image is not None else 'Your Spectrum preview\nwill appear here'
+            preview_canvas.create_text(w/2, h/2, text=text,width=max(1,w-32),
                                        fill='#91a0b6', font=('Segoe UI', 13), justify='center')
             return
         factor = max(0.1, min(4, max(1,w-20)/WIDTH, max(1,h-20)/HEIGHT))
@@ -311,9 +316,15 @@ def gui(api=None):
             return
         future_revision, im, values = pending
         pending = None
-        future = executor.submit(render, im, values)
+        future = executor.submit(render, im, values, future_revision)
         preview_status.set('Choosing crop and image settings...' if automatic_settings.get() else 'Rendering selected look...')
         status.set('Analysing and comparing settings locally...' if automatic_settings.get() else 'Rendering locally. You can keep adjusting the controls.')
+        preview_progress.stop()
+        preview_progress.configure(mode='indeterminate')
+        preview_progress.grid()
+        preview_progress.start(75)
+        update_controls()
+        draw_preview()
 
     def request_preview():
         nonlocal debounce, pending
@@ -329,19 +340,23 @@ def gui(api=None):
             root.after_cancel(debounce)
             debounce = None
 
-    def settings_changed(*args):
+    def settings_changed(*args, immediate=False):
         nonlocal revision, pending, debounce, automatic_crop
         automatic_crop = None
         revision += 1
         pending = None
         cancel_debounce()
+        if image is not None:
+            preview_status.set('Preview out of date')
         update_controls()
         draw_source()
         if image is not None:
-            preview_status.set('Preview out of date')
             if auto.get():
-                debounce = root.after(400, request_preview)
-                status.set('Preview will update when you finish adjusting.')
+                if immediate:
+                    request_preview()
+                else:
+                    debounce = root.after(400, request_preview)
+                    status.set('Preview will update when you finish adjusting.')
             else:
                 status.set('Settings changed. Click Update preview to see the result.')
 
@@ -376,7 +391,7 @@ def gui(api=None):
         root.after_idle(lambda: controls_canvas.yview_moveto(0) if not closed else None)
 
     def manual_update():
-        if auto.get() or image is None or exporting:
+        if (auto.get() and preview_status.get()!='Preview failed') or image is None or exporting:
             return
         cancel_debounce()
         request_preview()
@@ -385,9 +400,32 @@ def gui(api=None):
         nonlocal future, rendered_revision, preview_image, exporting, export_future, automatic_crop
         if closed:
             return
+        while True:
+            try:
+                progress_revision,update=progress_updates.get_nowait()
+            except Empty:
+                break
+            if progress_revision!=revision or rendered_revision==revision:
+                continue
+            if update['stage']=='render':
+                done,total=update['completed'],update['total']
+                preview_progress.stop()
+                preview_progress.configure(mode='determinate',maximum=total,value=done)
+                preview_status.set(f'Comparing settings ({done}/{total}) — provisional preview')
+                progress_crop=update.get('crop_box')
+                if progress_crop!=automatic_crop:
+                    automatic_crop=progress_crop
+                    draw_source()
+                if update.get('preview') is not None:
+                    preview_image=update['preview']
+                draw_preview()
+                if not exporting:
+                    status.set(f'Choosing the best settings: {done} of {total} compared. Final preview will update automatically.')
         if future is not None and future.done():
             completed, completed_revision = future, future_revision
             future = None
+            preview_progress.stop()
+            preview_progress.grid_remove()
             try:
                 result = completed.result()
                 if completed_revision == revision:
@@ -411,10 +449,13 @@ def gui(api=None):
                                       else 'Ready to export multicolour SNA, IFL, previews and developer pack.'
                                       if display_labels[display.get()] == 'multicolour'
                                       else 'Ready to export .SNA, .SCR and PNG files.'))
+                    update_controls()
             except Exception as exc:
                 if completed_revision == revision:
                     preview_status.set('Preview failed')
                     status.set(f'Preview failed: {exc}. Click Update preview to retry.')
+                    draw_preview()
+                    update_controls()
             start_pending()
         if export_future is not None and export_future.done():
             completed_export = export_future
@@ -520,7 +561,7 @@ def gui(api=None):
             preview_image = None
             draw_preview()
             reset_crop(False)
-            settings_changed()
+            settings_changed(immediate=True)
             input_path = source_path.parent
             remember_locations()
         except Exception as exc:
@@ -566,6 +607,7 @@ def gui(api=None):
         closed = True
         pending = None
         cancel_debounce()
+        preview_progress.stop()
         executor.shutdown(wait=False, cancel_futures=True)
         for timer in root.tk.call('after','info'):
             root.after_cancel(timer)
@@ -736,6 +778,9 @@ def gui(api=None):
     giga_preview_picker = ttk.Combobox(preview_header, textvariable=giga_view,
         values=('Blended estimate','Alternating frames','Frame A','Frame B'), state='readonly', width=23)
     giga_preview_picker.grid(row=1, column=0, columnspan=2, sticky='ew', pady=(6,0))
+    preview_progress=ttk.Progressbar(preview_header,mode='determinate',maximum=6)
+    preview_progress.grid(row=2,column=0,columnspan=2,sticky='ew',pady=(6,0))
+    preview_progress.grid_remove()
     preview_canvas = tk.Canvas(preview_panel, bg='#172235', highlightthickness=0, width=300, height=350)
     preview_canvas.grid(row=1, column=0, sticky='nsew')
     ttk.Label(preview_panel, textvariable=preview_status, style='Muted.TLabel').grid(row=2, column=0, sticky='w', pady=(8,0))

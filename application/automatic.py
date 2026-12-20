@@ -60,14 +60,18 @@ def _temporal(frames,region):
     return sum(differences)/len(differences)
 
 
-def select_automatic(image, display_mode='multicolour', crop_box=None, profiles=None):
+def select_automatic(image, display_mode='multicolour', crop_box=None, profiles=None, progress=None):
     """Choose framing before scoring settings, so blank/easy crops cannot win.
 
     By default, no saved profiles are loaded. Explicitly supplied profile data
     is matched by oriented pixels, never by filename. A manual crop overrides
     both supplied and detected geometry. Normal calls analyse source pixels.
+    Optional progress callbacks run on the caller's thread and receive detached
+    provisional previews; the final selection and exported pixels are unchanged.
     """
     display_size(display_mode)
+    if progress is not None:
+        progress({'stage':'framing','completed':0,'total':0})
     source=ImageOps.exif_transpose(image).convert('RGB')
     fingerprint=image_fingerprint(source)
     profiles={} if profiles is None else profiles
@@ -93,6 +97,9 @@ def select_automatic(image, display_mode='multicolour', crop_box=None, profiles=
         cached=_cache.get(key)
         if cached is not None:
             _cache.move_to_end(key)
+            if progress is not None:
+                progress({'stage':'render','completed':1,'total':1,'crop_box':box,
+                          'preview':_copy_result(cached).preview})
             return _copy_result(cached)
     subject=source.crop(box)
     target,mask=frame_portrait(subject,fit='contain',size=display_size(display_mode))
@@ -123,7 +130,11 @@ def select_automatic(image, display_mode='multicolour', crop_box=None, profiles=
             candidates=[(look,None,None) for look in ('photo','studio','balanced')]
             candidates += [('perceptual',PhotoOptions(detail=detail),None) for detail in (0.,.6,1.)]
     results=[]
-    for preset,options,giga in candidates:
+    best_preview=None
+    best_quality=float('inf')
+    if progress is not None:
+        progress({'stage':'render','completed':0,'total':len(candidates),'crop_box':box})
+    for number,(preset,options,giga) in enumerate(candidates,1):
         prepared=prepare_source_image(subject,'portrait','contain',1,None,preset,display_mode,options,giga)
         screen,preview=render_prepared(prepared,'portrait','Floyd-Steinberg',1,preset,display_mode)
         values=metrics(target,preview,region=region)
@@ -133,6 +144,11 @@ def select_automatic(image, display_mode='multicolour', crop_box=None, profiles=
                 'gigascreen_flicker':giga.flicker_penalty if giga else None,
                 'quality_score':quality,'mean_luma_delta':temporal,'metrics':values}
         results.append((choice,prepared,screen,preview))
+        if quality<best_quality:
+            best_quality,best_preview=quality,preview
+        if progress is not None:
+            progress({'stage':'render','completed':number,'total':len(candidates),'crop_box':box,
+                      'preview':best_preview.copy()})
     if display_mode=='gigascreen' and len(results)>1:
         best=min(r[0]['quality_score'] for r in results)
         static=min(r[0]['quality_score'] for r in results if r[0]['gigascreen_flicker']==.3)
