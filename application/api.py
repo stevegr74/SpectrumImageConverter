@@ -12,6 +12,7 @@ from strategies.portrait import prepare_portrait, convert_portrait, convert_mult
 from .conversion import prepare_source_image, render_prepared
 from .service import convert
 from .settings import load_folder_locations, save_folder_locations
+from .automatic import select_automatic
 
 
 def gui():

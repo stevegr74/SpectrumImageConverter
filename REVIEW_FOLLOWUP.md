@@ -31,8 +31,10 @@ These are experimental controls under **Perceptual photo**, not replacements for
 the established looks or proof of universally better photographs. The expensive
 Automatic look search was subsequently removed at the user's request; preview
 auto-updating remains independent and available. See [usage, mathematics and benchmark](PHOTOGRAPHIC.md).
-Optional automatic local face/landmark detection and a broader real-photo benchmark
-remain research; manually weighted regions do not claim to recognise faces.
+The subsequent automatic image workflow adds local close-portrait face detection
+for framing and a broader profile-free photo check in Derby. Automatic landmark
+weighting remains research; the renderer's manually weighted regions do not claim
+to recognise faces or identify people.
 
 The independent-emulator/physical-hardware validation suggested by the review is
 separate from Derby's existing executed-raster checks; those checks alone do not

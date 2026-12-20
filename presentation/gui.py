@@ -50,8 +50,11 @@ def gui(api=None):
              'Monochrome': 'mono', 'Colour + monochrome': 'both'}
     display_labels = {'Standard (8x8)': 'standard', 'Raster Multicolour (8x2)': 'multicolour', 'Gigascreen (128K)': 'gigascreen'}
     machine_labels = {'48K PAL': '48k', '128K PAL': '128k'}
-    display = tk.StringVar(value='Standard (8x8)')
-    machine_target = tk.StringVar(value='48K PAL')
+    display = tk.StringVar(value='Raster Multicolour (8x2)')
+    machine_target = tk.StringVar(value='128K PAL')
+    automatic_settings = tk.BooleanVar(value=True)
+    automatic_crop = None
+    automatic_hint = tk.StringVar(value='Crop and image settings will be chosen automatically.')
     photo_metric = tk.StringVar(value='Lab / Delta E 2000')
     photo_edge = tk.BooleanVar(value=True)
     photo_denoise = tk.BooleanVar(value=True)
@@ -65,14 +68,18 @@ def gui(api=None):
     focus_drag = None
     giga_tradeoff = tk.StringVar(value='Balanced')
     giga_view = tk.StringVar(value='Blended estimate')
-    giga_levels = {'More colours':0.0, 'Balanced':.06, 'Less flicker':.3}
+    giga_levels = {'More colours':0.0, 'Balanced':.06,
+        'Reduced flicker (0.12)':.12, 'Reduced flicker (0.15)':.15,
+        'Reduced flicker (0.18)':.18, 'Reduced flicker (0.20)':.2,
+        'Reduced flicker (0.22)':.22, 'Reduced flicker (0.24)':.24,
+        'Less flicker':.3}
     giga_phase = 0
     display_hint = tk.StringVar()
     fits = {'Crop to fill': 'crop', 'Fit whole image': 'contain', 'Stretch to fill': 'stretch'}
     mode = tk.StringVar(value='Portrait')
     preset_labels = {label: key for key, (label, hint) in PORTRAIT_PRESETS.items()}
     portrait_preset = tk.StringVar(value=PORTRAIT_PRESETS['photo'][0])
-    fit = tk.StringVar(value='Crop to fill')
+    fit = tk.StringVar(value='Fit whole image')
     dither = tk.StringVar(value='Floyd-Steinberg')
     strength = tk.DoubleVar(value=100)
     contrast = tk.DoubleVar(value=1.0)
@@ -117,7 +124,7 @@ def gui(api=None):
         return tuple(round(v) for v in crop) if manual.get() and crop else None
 
     def photo_settings():
-        if display_labels[display.get()] == 'gigascreen' or modes[mode.get()] != 'portrait' or preset_labels[portrait_preset.get()] != 'perceptual':
+        if automatic_settings.get() or display_labels[display.get()] == 'gigascreen' or modes[mode.get()] != 'portrait' or preset_labels[portrait_preset.get()] != 'perceptual':
             return None
         return api.PhotoOptions(metric='lab' if photo_metric.get().startswith('Lab') else 'rgb',
             edge_aware=photo_edge.get(), denoise=photo_denoise.get(), detail=photo_detail.get(),
@@ -128,10 +135,12 @@ def gui(api=None):
 
     def settings():
         return (modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
-                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()], photo_settings(), giga_settings())
+                strength.get()/100, crop_box(), preview_style.get(), preset_labels[portrait_preset.get()], display_labels[display.get()], photo_settings(), giga_settings(), automatic_settings.get())
 
     def render(im, values):
-        variant, framing, adjustment, method, amount, box, which, look, screen_mode, photo_options, giga_options = values
+        variant, framing, adjustment, method, amount, box, which, look, screen_mode, photo_options, giga_options, automatic = values
+        if automatic:
+            return api.select_automatic(im,screen_mode,box).preview
         prepared = prepare_source_image(im, variant, framing, adjustment, box, look, screen_mode, photo_options, giga_options)
         selected = ('mono' if which == 'Monochrome' else 'color') if variant == 'both' else variant
         return render_prepared(prepared, selected, method, amount, look, screen_mode, giga_options)[1]
@@ -140,6 +149,7 @@ def gui(api=None):
         widget.configure(state=('readonly' if readonly else 'normal') if enabled else 'disabled')
 
     def update_controls():
+        automatic = automatic_settings.get()
         native = display_labels[display.get()] == 'multicolour'
         giga = display_labels[display.get()] == 'gigascreen'
         target_frame.grid() if native or giga else target_frame.grid_remove()
@@ -147,7 +157,7 @@ def gui(api=None):
         giga_machine_label.grid() if giga else giga_machine_label.grid_remove()
         set_enabled(machine_picker, native, True)
         giga_controls.grid() if giga else giga_controls.grid_remove()
-        set_enabled(giga_tradeoff_picker, giga, True)
+        set_enabled(giga_tradeoff_picker, giga and not automatic, True)
         giga_preview_picker.grid() if giga else giga_preview_picker.grid_remove()
         set_enabled(giga_preview_picker, giga, True)
         preset_picker.configure(values=tuple(label for label,key in preset_labels.items()
@@ -156,16 +166,17 @@ def gui(api=None):
                          else 'Powered by NIRVANA+ | 256 x 184; top 8 lines reserved.' if native
                          else '256 x 192; two colours per 8 x 8 cell.')
         export_button.configure(text='Export SNA + developer pack' if native or giga else 'Export .SNA + .SCR + PNG')
-        portrait = modes[mode.get()] == 'portrait'
+        portrait = automatic or modes[mode.get()] == 'portrait'
+        set_enabled(mode_picker,not automatic,True)
         photo_detail_text.set(f'Detail enhancement: {photo_detail.get():.2f}')
-        perceptual = not giga and portrait and preset_labels[portrait_preset.get()] == 'perceptual'
+        perceptual = not automatic and not giga and portrait and preset_labels[portrait_preset.get()] == 'perceptual'
         photo_frame.grid() if perceptual else photo_frame.grid_remove()
         for widget in photo_widgets:
             set_enabled(widget, perceptual, widget.winfo_class() == 'TCombobox')
         set_enabled(clear_focus_button, perceptual and photo_focus is not None)
         set_enabled(focus_check, perceptual and image is not None)
-        set_enabled(preset_picker, portrait, True)
-        if portrait:
+        set_enabled(preset_picker, portrait and not automatic, True)
+        if portrait and not automatic:
             preset_frame.grid()
         else:
             preset_frame.grid_remove()
@@ -179,20 +190,22 @@ def gui(api=None):
         contrast_label.configure(style='Disabled.TLabel' if portrait else 'Card.TLabel')
         strength_text.set('Preset-defined' if portrait else 'Off' if dither.get() == 'None' else f'{strength.get():.0f}%')
         contrast_text.set('Preset-defined' if portrait else f'{contrast.get():.2f} x')
-        set_enabled(fit_picker, not manual.get(), True)
+        set_enabled(fit_picker, not manual.get() and not automatic, True)
         set_enabled(manual_check, image is not None)
         set_enabled(reset_button, image is not None and manual.get())
         set_enabled(update_button, image is not None and not exporting and not auto.get())
         set_enabled(export_button, image is not None and not exporting)
-        set_enabled(preview_picker, modes[mode.get()] == 'both', True)
-        if modes[mode.get()] == 'both':
+        set_enabled(preview_picker, not automatic and modes[mode.get()] == 'both', True)
+        if not automatic and modes[mode.get()] == 'both':
             preview_picker.grid()
         else:
             preview_picker.grid_remove()
-        mode_hint.set(PORTRAIT_PRESETS[preset_labels[portrait_preset.get()]][1] if portrait
+        mode_hint.set(automatic_hint.get() if automatic else PORTRAIT_PRESETS[preset_labels[portrait_preset.get()]][1] if portrait
                       else 'Adjust dithering and contrast below. Both versions are exported.' if modes[mode.get()] == 'both'
                       else 'Adjust dithering and contrast below.')
-        frame_hint.set('Drag inside the green rectangle to move it; drag outside to draw a crop matching the selected display.' if manual.get()
+        frame_hint.set(('Drag to frame the subject; Shift-drag draws a new crop. Reset keeps the whole image.' if automatic else
+                        'Drag inside the green rectangle to move it; Shift-drag draws a new crop matching the display.') if manual.get()
+                       else 'Chooses a subject crop and preserves its proportions. Uncertain scenes keep the whole image.' if automatic
                        else {'crop': 'Fills the screen without stretching; trims the edges.',
                              'contain': 'Keeps the complete photo and its shape; adds black bars.',
                              'stretch': 'Keeps the complete photo; changes its shape to fill the screen.'}[fits[fit.get()]])
@@ -210,8 +223,8 @@ def gui(api=None):
         offset = ((width-sw)/2, (height-sh)/2)
         source_photo = ImageTk.PhotoImage(image.resize((sw, sh), Image.Resampling.LANCZOS))
         source_canvas.create_image(*offset, image=source_photo, anchor='nw')
-        box = crop if manual.get() else None
-        if box is None and fits[fit.get()] == 'crop':
+        box = crop if manual.get() else automatic_crop if automatic_settings.get() else None
+        if box is None and not automatic_settings.get() and fits[fit.get()] == 'crop':
             w, h = image.size
             ratio = active_size()[0]/active_size()[1]
             cw, ch = min(w, h*ratio), min(h, w/ratio)
@@ -299,8 +312,8 @@ def gui(api=None):
         future_revision, im, values = pending
         pending = None
         future = executor.submit(render, im, values)
-        preview_status.set('Rendering selected look...')
-        status.set('Rendering locally. You can keep adjusting the controls.')
+        preview_status.set('Choosing crop and image settings...' if automatic_settings.get() else 'Rendering selected look...')
+        status.set('Analysing and comparing settings locally...' if automatic_settings.get() else 'Rendering locally. You can keep adjusting the controls.')
 
     def request_preview():
         nonlocal debounce, pending
@@ -317,7 +330,8 @@ def gui(api=None):
             debounce = None
 
     def settings_changed(*args):
-        nonlocal revision, pending, debounce
+        nonlocal revision, pending, debounce, automatic_crop
+        automatic_crop = None
         revision += 1
         pending = None
         cancel_debounce()
@@ -335,7 +349,7 @@ def gui(api=None):
         nonlocal crop
         if display_labels[display.get()] == 'gigascreen' and preset_labels[portrait_preset.get()] == 'perceptual':
             portrait_preset.set(PORTRAIT_PRESETS['photo'][0])
-        if image is not None and crop is not None:
+        if image is not None and crop is not None and not automatic_settings.get():
             x0,y0,x1,y1 = crop
             ratio = active_size()[0]/active_size()[1]
             width = min(x1-x0, (y1-y0)*ratio)
@@ -356,6 +370,11 @@ def gui(api=None):
                 preview_status.set('Preview out of date')
                 status.set('Auto update is off. Click Update preview after making changes.')
 
+    def mode_changed(*args):
+        settings_changed()
+        controls_canvas.yview_moveto(0)
+        root.after_idle(lambda: controls_canvas.yview_moveto(0) if not closed else None)
+
     def manual_update():
         if auto.get() or image is None or exporting:
             return
@@ -363,7 +382,7 @@ def gui(api=None):
         request_preview()
 
     def poll():
-        nonlocal future, rendered_revision, preview_image, exporting, export_future
+        nonlocal future, rendered_revision, preview_image, exporting, export_future, automatic_crop
         if closed:
             return
         if future is not None and future.done():
@@ -374,6 +393,16 @@ def gui(api=None):
                 if completed_revision == revision:
                     preview_image = result
                     rendered_revision = completed_revision
+                    choice=result.info.get('_automatic_selection')
+                    if choice:
+                        automatic_crop=choice['crop_box']
+                        extra=('; detail '+str(choice['photo_options']['detail']) if choice.get('photo_options') else '')
+                        if choice.get('gigascreen_flicker') is not None:
+                            extra+='; flicker penalty '+str(choice['gigascreen_flicker'])
+                        reason=choice['framing'].replace('whole-image','whole image kept').replace('background-separated subject','subject crop')
+                        automatic_hint.set('Automatic: '+PORTRAIT_PRESETS[choice['preset']][0]+extra+'; '+reason+'.')
+                        update_controls()
+                        draw_source()
                     draw_preview()
                     preview_status.set('Preview up to date')
                     if not exporting:
@@ -409,6 +438,13 @@ def gui(api=None):
         if image is None:
             return
         w, h = image.size
+        if automatic_settings.get():
+            crop=(0,0,w,h)
+            if notify:
+                settings_changed()
+            else:
+                draw_source()
+            return
         ratio = active_size()[0]/active_size()[1]
         cw, ch = min(w, h*ratio), min(h, w/ratio)
         crop = ((w-cw)/2, (h-ch)/2, (w+cw)/2, (h+ch)/2)
@@ -432,7 +468,9 @@ def gui(api=None):
         if image is None or not manual.get():
             return
         x, y = position(event)
-        kind = 'move' if crop and crop[0] <= x <= crop[2] and crop[1] <= y <= crop[3] else 'new'
+        whole=automatic_settings.get() and crop and tuple(crop)==(0,0,image.width,image.height)
+        redraw=whole or bool(event.state & 1)
+        kind = 'move' if crop and not redraw and crop[0] <= x <= crop[2] and crop[1] <= y <= crop[3] else 'new'
         drag = (kind, x, y, crop)
 
     def crop_move(event):
@@ -445,6 +483,12 @@ def gui(api=None):
             dx, dy = x-sx, y-sy
             crop = clamp_box((old[0]+dx, old[1]+dy, old[2]+dx, old[3]+dy))
         else:
+            if automatic_settings.get():
+                if abs(x-sx)<2 or abs(y-sy)<2:
+                    return
+                crop=clamp_box((min(x,sx),min(y,sy),max(x,sx),max(y,sy)))
+                settings_changed()
+                return
             ratio = active_size()[0]/active_size()[1]
             width = min(abs(x-sx), abs(y-sy)*ratio)
             if width < 2:
@@ -459,7 +503,7 @@ def gui(api=None):
         drag = None
 
     def open_image():
-        nonlocal image, source_path, preview_image, drag, input_path, photo_focus, focus_drag
+        nonlocal image, source_path, preview_image, drag, input_path, photo_focus, focus_drag, automatic_crop
         path = filedialog.askopenfilename(title='Open an image', initialdir=str(input_path), filetypes=[
             ('Images', '*.jpg *.jpeg *.png *.bmp *.webp *.gif'), ('All files', '*.*')])
         if not path:
@@ -468,6 +512,8 @@ def gui(api=None):
             with Image.open(path) as original:
                 loaded = ImageOps.exif_transpose(original).convert('RGB')
             image, source_path, drag = loaded, Path(path), None
+            automatic_crop = None
+            automatic_hint.set('Crop and image settings will be chosen automatically.')
             photo_focus, focus_drag = None, None
             focus_hint.set('No detail region selected.')
             filename.set(f'{source_path.name}  |  {image.width} x {image.height}')
@@ -503,13 +549,17 @@ def gui(api=None):
         pending = None
         update_controls()
         status.set('Exporting picture files in the background...')
-        export_future = executor.submit(convert, source_path, output_path,
-            modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
-            strength.get()/100, crop_box(), portrait_preset=preset_labels[portrait_preset.get()],
-            display_mode=display_labels[display.get()],
-            machine=('128k' if display_labels[display.get()] == 'gigascreen' else
-                     machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k'),
-            photo_options=photo_settings(), gigascreen_options=giga_settings())
+        target=('128k' if display_labels[display.get()] == 'gigascreen' else
+                machine_labels[machine_target.get()] if display_labels[display.get()] == 'multicolour' else '48k')
+        if automatic_settings.get():
+            export_future=executor.submit(convert,source_path,output_path,crop_box=crop_box(),
+                display_mode=display_labels[display.get()],machine=target,automatic=True)
+        else:
+            export_future = executor.submit(convert, source_path, output_path,
+                modes[mode.get()], fits[fit.get()], contrast.get(), dither.get(),
+                strength.get()/100, crop_box(), portrait_preset=preset_labels[portrait_preset.get()],
+                display_mode=display_labels[display.get()],machine=target,
+                photo_options=photo_settings(), gigascreen_options=giga_settings(),automatic=False)
 
     def close():
         nonlocal closed, pending
@@ -517,6 +567,8 @@ def gui(api=None):
         pending = None
         cancel_debounce()
         executor.shutdown(wait=False, cancel_futures=True)
+        for timer in root.tk.call('after','info'):
+            root.after_cancel(timer)
         root.destroy()
 
     root.columnconfigure(0, weight=1)
@@ -566,6 +618,9 @@ def gui(api=None):
     conversion_pickers = ttk.Frame(sidebar, style='Card.TFrame')
     conversion_pickers.grid(row=1, column=0, sticky='ew', pady=(9,6))
     conversion_pickers.columnconfigure(0, weight=1)
+    automatic_frame=ttk.Frame(conversion_pickers,style='Card.TFrame')
+    automatic_frame.grid(row=1,column=0,sticky='ew',pady=(10,0))
+    ttk.Checkbutton(automatic_frame,text='Automatic image settings',variable=automatic_settings).grid(row=0,column=0,sticky='w')
     mode_picker = ttk.Combobox(conversion_pickers, textvariable=mode, values=tuple(modes), state='readonly', width=26)
     mode_picker.grid(row=3, column=0, sticky='ew')
     ttk.Label(conversion_pickers, text='Conversion style', style='Card.TLabel').grid(row=2, column=0, sticky='w', pady=(10,4))
@@ -705,13 +760,14 @@ def gui(api=None):
     preview_canvas.bind('<Configure>', draw_preview)
     preview_canvas.bind('<ButtonPress-1>', focus_down)
     preview_canvas.bind('<ButtonRelease-1>', focus_up)
-    for variable in (mode, fit, dither, strength, contrast, manual, preview_style, portrait_preset,
-                     photo_metric, photo_edge, photo_denoise, photo_detail, photo_neighbours, photo_linear, giga_tradeoff):
+    for variable in (fit, dither, strength, contrast, manual, preview_style, portrait_preset,
+                     photo_metric, photo_edge, photo_denoise, photo_detail, photo_neighbours, photo_linear, giga_tradeoff, automatic_settings):
         variable.trace_add('write', settings_changed)
     for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker, photo_metric_picker, giga_tradeoff_picker):
         picker.bind('<MouseWheel>', scroll_controls)
     giga_view.trace_add('write', lambda *args: draw_preview())
     display.trace_add('write', display_changed)
+    mode.trace_add('write', mode_changed)
     machine_target.trace_add('write', lambda *args: update_controls())
     root.bind('<Control-o>', lambda event: open_image())
     root.bind('<F5>', lambda event: manual_update())

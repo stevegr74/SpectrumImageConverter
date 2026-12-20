@@ -48,7 +48,7 @@ assert spectrum_converter.main(['--help']) is None
                 calls.append((len(screen), context['mode'], fallback))
                 return {'.example': b'fake export'}
             with patch.dict(EXPORTERS, standard=ExportProvider(fake)):
-                result = converter.convert(source, folder/'output', mode='color', dither='None')
+                result = converter.convert(source, folder/'output', mode='color', dither='None',display_mode='standard')
             self.assertEqual(calls, [(6912, 'color', None)])
             self.assertEqual(result[0].read_bytes(), b'fake export')
 

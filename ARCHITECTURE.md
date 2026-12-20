@@ -11,8 +11,11 @@ entry point. The refactor preserves conversion results and file naming.
 | `presentation/cli.py` | Argument parsing and terminal output |
 | `application/conversion.py` | Shared preparation/rendering and the strategy registry |
 | `application/service.py` | Conversion orchestration and filesystem writes |
+| `application/automatic.py` | Shared automatic crop/settings selection, pixel-matched profiles and bounded render cache |
 | `application/settings.py` | Portable input/output folder preferences |
 | `processing/` | Framing, portrait grading, scoring, colour matching and dither kernels |
+| `processing/subject.py` | Local close-portrait detection and conservative subject bounds |
+| `processing/assessment.py` | Content-only colour, structure and edge assessment shared with benchmarking tools |
 | `strategies/` | Colour, monochrome and portrait conversion implementations |
 | `spectrum/encoding.py` | Palette, geometry, bitmap addressing and standard SNA encoding |
 | `exporters/providers.py` | Payload providers selected independently from conversion strategies |
@@ -54,6 +57,16 @@ checks CLI startup with Tkinter unavailable. Fixtures are original generated art
 Algorithm changes must be separate from structural changes and retain the existing
 algorithms as baselines. See [review follow-up](REVIEW_FOLLOWUP.md).
 
-The Automatic portrait search was removed at the user's request. The two retired
-Automatic cases are excluded from the original baseline; manual-look hashes
-remain unchanged. Auto update preview is independent and remains supported.
+The legacy Automatic portrait preset was removed at the user's request and stays
+excluded from the original manual-look baseline. The subsequent automatic image
+workflow lives in the application layer instead: raster multicolour/128K is the
+default, framing precedes a bounded settings comparison, and GUI/CLI/export use
+the same selection. Manual-look hashes remain unchanged. Auto update preview is
+independent of automatic image settings.
+
+Private reviewed profiles are optional and matched by oriented source pixels.
+`--no-profiles` bypasses lookup completely; the profile-free audit executes the
+real export path and compares actual Derby CPU/ULA captures. The cropper uses
+OpenCV's bundled face cascade for close portraits and conservative context for
+other scenes. It does not identify people, apply facial landmark weights, or send
+photos to a service. Only local reports under ignored Output contain user images.
