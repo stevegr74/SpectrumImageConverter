@@ -76,6 +76,21 @@ class AutomaticTests(unittest.TestCase):
         image=Image.new('RGB',(123,237),'grey')
         self.assertEqual(subject_crop(image)[0],(0,0,123,237))
 
+    def test_progress_previews_do_not_change_final_pixels_or_cached_selection(self):
+        image=Image.new('RGB',(40,50),(180,100,60))
+        events=[]
+        def progress(update):
+            events.append((update['stage'],update['completed'],update['total']))
+            if update.get('preview') is not None:
+                self.assertEqual(update['preview'].size,(256,192))
+                update['preview'].paste('magenta',(0,0,256,192))
+        result=select_automatic(image,progress=progress)
+        self.assertEqual([done for stage,done,total in events if stage=='render'],list(range(7)))
+        self.assertNotEqual(result.preview.getpixel((0,0)),(255,0,255))
+        repeated=select_automatic(image)
+        self.assertEqual(repeated.screen,result.screen)
+        self.assertEqual(repeated.preview.tobytes(),result.preview.tobytes())
+
     def test_narrow_content_is_scored_without_including_black_bars(self):
         image=Image.new('RGB',(1,100),(180,100,60))
         result=select_automatic(image,profiles={})
