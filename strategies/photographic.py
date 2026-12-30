@@ -63,6 +63,33 @@ def candidates(colours, metric, linear_light, focused):
     return tuple(sorted(shortlist)), target
 
 
+@lru_cache(maxsize=4096)
+def subcell_candidates(colours, metric, linear_light, focused):
+    """Rerank the established shortlist against 2x2 sub-patch means.
+
+    This preserves the locally tested raster experiment and extends the same
+    rule to the sixteen sub-patches in a standard 8x8 attribute cell.
+    """
+    pool, mean = candidates(colours, metric, linear_light, focused)
+    patches = []
+    for y in range(0, len(colours)//8, 2):
+        for x in range(0, 8, 2):
+            group = (y*8+x, y*8+x+1, (y+1)*8+x, (y+1)*8+x+1)
+            rgb = tuple(round(sum(colours[i][k] for i in group)/4) for k in range(3))
+            patches.append((rgb, rgb_to_lab(rgb)))
+    ranked = []
+    for _, index in pool:
+        mixtures = palette_pairs(linear_light)[index][4]
+        if metric == 'lab':
+            error = sum(min(delta_e_2000(lab, mixed_lab)**2 for _, mixed_lab in mixtures)
+                        for _, lab in patches)/len(patches)
+        else:
+            error = sum(min(sum(k*(a-b)**2 for k,a,b in zip((3,5,2),rgb,mixed))/25
+                            for mixed,_ in mixtures) for rgb,_ in patches)/len(patches)
+        ranked.append((error, index))
+    return tuple(sorted(ranked)), mean
+
+
 def render_photographic(image, display_mode='standard', options=None):
     display_size(display_mode)
     if display_mode == 'gigascreen':
@@ -73,11 +100,12 @@ def render_photographic(image, display_mode='standard', options=None):
     pixels = image.load()
     pools, means, selected = [], [], []
     pairs = palette_pairs(options.linear_light)
+    choose_candidates = subcell_candidates if options.palette_algorithm == 'subcell' else candidates
     for row in range(rows):
         for col in range(32):
             colours = tuple(pixels[col*8+x, top+row*cell_height+y]
                             for y in range(cell_height) for x in range(8))
-            pool, mean = candidates(colours, options.metric, options.linear_light,
+            pool, mean = choose_candidates(colours, options.metric, options.linear_light,
                                     options.focused(col*8+4, top+row*cell_height+cell_height/2))
             pools.append(pool); means.append(mean); selected.append(pool[0][1])
     if options.neighbourhood:

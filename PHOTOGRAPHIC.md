@@ -12,6 +12,19 @@ converter requirements are needed.
 
 ## Controls
 
+- **Palette algorithm**: **Existing** retains the established renderer and is the
+  default. **Sub-cell (experimental)** ranks its shortlisted legal colour pairs
+  against 2x2 patch means within each attribute cell, then uses the same palette
+  smoothing and error diffusion. Both algorithms support Standard and Raster
+  Multicolour; this control is unavailable for other looks and Gigascreen.
+  To reproduce the local experiment, use Lab matching and detail enhancement 0;
+  keep edge protection, noise reduction and palette smoothing enabled, with
+  linear-light mixing off. The experiment is optional and can trade structure
+  for colour accuracy; it does not promise better results on every photograph.
+  Experimental exports add `_subcell` to their filenames so they can sit beside
+  existing-algorithm exports without overwriting them. Developer manifests record
+  the selected algorithm with the other photo settings. Automatic image selection
+  continues to use the existing algorithm.
 - **Lab / Delta E 2000**: shortlist legal colour pairs with CIELAB/D65, then rank
   their achievable mixtures using CIEDE2000. Weighted RGB is available for comparison.
 - **Protect strong edges**: restrict and redistribute Floyd-Steinberg error along
@@ -42,10 +55,11 @@ The baseline portrait looks and raw conversion functions remain public and uncha
 
 ```text
 python spectrum_converter.py photo.jpg --mode portrait --portrait-preset perceptual --display multicolour --machine 128k -o Output
+python spectrum_converter.py photo.jpg --mode portrait --portrait-preset perceptual --photo-algorithm subcell --photo-detail 0 --fit contain --display multicolour -o Output
 python spectrum_converter.py photo.jpg --mode portrait --portrait-preset perceptual --photo-detail 0.8 --focus-box 70 40 190 150 -o Output
 ```
 
-Independent switches: `--photo-metric lab|rgb`, `--photo-no-edge`,
+Independent switches: `--photo-algorithm existing|subcell`, `--photo-metric lab|rgb`, `--photo-no-edge`,
 `--photo-no-denoise`, `--photo-detail 0..2`, `--photo-no-neighbours`,
 `--photo-linear-light` and `--focus-box LEFT TOP RIGHT BOTTOM`.
 The CLI rejects these switches when the selected look cannot use them.

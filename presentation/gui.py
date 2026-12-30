@@ -57,6 +57,8 @@ def gui(api=None):
     automatic_crop = None
     automatic_hint = tk.StringVar(value='Crop and image settings will be chosen automatically.')
     photo_metric = tk.StringVar(value='Lab / Delta E 2000')
+    photo_algorithm_labels = {'Existing': 'existing', 'Sub-cell (experimental)': 'subcell'}
+    photo_algorithm = tk.StringVar(value='Existing')
     photo_edge = tk.BooleanVar(value=True)
     photo_denoise = tk.BooleanVar(value=True)
     photo_detail = tk.DoubleVar(value=.6)
@@ -130,7 +132,8 @@ def gui(api=None):
             return None
         return api.PhotoOptions(metric='lab' if photo_metric.get().startswith('Lab') else 'rgb',
             edge_aware=photo_edge.get(), denoise=photo_denoise.get(), detail=photo_detail.get(),
-            neighbourhood=photo_neighbours.get(), linear_light=photo_linear.get(), focus_box=photo_focus)
+            neighbourhood=photo_neighbours.get(), linear_light=photo_linear.get(), focus_box=photo_focus,
+            palette_algorithm=photo_algorithm_labels[photo_algorithm.get()])
 
     def giga_settings():
         return api.GigascreenOptions(giga_levels[giga_tradeoff.get()]) if display_labels[display.get()] == 'gigascreen' else None
@@ -675,27 +678,31 @@ def gui(api=None):
     photo_frame = ttk.Frame(preset_frame, style='Card.TFrame')
     photo_frame.grid(row=2, column=0, sticky='ew', pady=(10,0))
     photo_frame.columnconfigure(0, weight=1)
-    ttk.Label(photo_frame, text='Photo experiments', style='Card.TLabel').grid(row=0, column=0, sticky='w')
+    ttk.Label(photo_frame, text='Palette algorithm', style='Card.TLabel').grid(row=0, column=0, sticky='w')
+    photo_algorithm_picker = ttk.Combobox(photo_frame, textvariable=photo_algorithm,
+        values=tuple(photo_algorithm_labels), state='readonly', width=26)
+    photo_algorithm_picker.grid(row=1, column=0, sticky='ew', pady=(4,6))
+    ttk.Label(photo_frame, text='Colour matching', style='Card.TLabel').grid(row=2, column=0, sticky='w')
     photo_metric_picker = ttk.Combobox(photo_frame, textvariable=photo_metric,
         values=('Lab / Delta E 2000', 'Weighted RGB'), state='readonly', width=26)
-    photo_metric_picker.grid(row=1, column=0, sticky='ew', pady=(4,6))
-    photo_widgets = [photo_metric_picker]
+    photo_metric_picker.grid(row=3, column=0, sticky='ew', pady=(4,6))
+    photo_widgets = [photo_algorithm_picker, photo_metric_picker]
     for row, (label, variable) in enumerate((('Protect strong edges', photo_edge),
             ('Reduce fine noise', photo_denoise), ('Smooth palette transitions', photo_neighbours),
-            ('Linear-light mixing', photo_linear)), 2):
+            ('Linear-light mixing', photo_linear)), 4):
         control = ttk.Checkbutton(photo_frame, text=label, variable=variable)
         control.grid(row=row, column=0, sticky='w')
         photo_widgets.append(control)
-    ttk.Label(photo_frame, textvariable=photo_detail_text, style='Card.TLabel').grid(row=6, column=0, sticky='w', pady=(6,0))
+    ttk.Label(photo_frame, textvariable=photo_detail_text, style='Card.TLabel').grid(row=8, column=0, sticky='w', pady=(6,0))
     detail_slider = ttk.Scale(photo_frame, variable=photo_detail, from_=0, to=2)
-    detail_slider.grid(row=7, column=0, sticky='ew')
+    detail_slider.grid(row=9, column=0, sticky='ew')
     photo_widgets.append(detail_slider)
     focus_check = ttk.Checkbutton(photo_frame, text='Mark detail region on preview', variable=mark_focus)
-    focus_check.grid(row=8, column=0, sticky='w', pady=(6,0))
+    focus_check.grid(row=10, column=0, sticky='w', pady=(6,0))
     clear_focus_button = ttk.Button(photo_frame, text='Clear detail region', command=clear_focus)
-    clear_focus_button.grid(row=9, column=0, sticky='w', pady=(4,0))
+    clear_focus_button.grid(row=11, column=0, sticky='w', pady=(4,0))
     photo_widgets.extend((focus_check, clear_focus_button))
-    ttk.Label(photo_frame, textvariable=focus_hint, style='Muted.TLabel', wraplength=240).grid(row=10, column=0, sticky='w', pady=(4,0))
+    ttk.Label(photo_frame, textvariable=focus_hint, style='Muted.TLabel', wraplength=240).grid(row=12, column=0, sticky='w', pady=(4,0))
     ttk.Label(sidebar, textvariable=mode_hint, style='Muted.TLabel', wraplength=240).grid(row=2, column=0, sticky='w')
     ttk.Separator(sidebar).grid(row=3, column=0, sticky='ew', pady=10)
     ttk.Label(sidebar, text='Framing', style='Section.TLabel').grid(row=4, column=0, sticky='w')
@@ -806,9 +813,9 @@ def gui(api=None):
     preview_canvas.bind('<ButtonPress-1>', focus_down)
     preview_canvas.bind('<ButtonRelease-1>', focus_up)
     for variable in (fit, dither, strength, contrast, manual, preview_style, portrait_preset,
-                     photo_metric, photo_edge, photo_denoise, photo_detail, photo_neighbours, photo_linear, giga_tradeoff, automatic_settings):
+                     photo_metric, photo_algorithm, photo_edge, photo_denoise, photo_detail, photo_neighbours, photo_linear, giga_tradeoff, automatic_settings):
         variable.trace_add('write', settings_changed)
-    for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker, photo_metric_picker, giga_tradeoff_picker):
+    for picker in (display_picker, machine_picker, mode_picker, preset_picker, fit_picker, dither_picker, photo_algorithm_picker, photo_metric_picker, giga_tradeoff_picker):
         picker.bind('<MouseWheel>', scroll_controls)
     giga_view.trace_add('write', lambda *args: draw_preview())
     display.trace_add('write', display_changed)

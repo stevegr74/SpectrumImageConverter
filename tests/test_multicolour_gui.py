@@ -281,6 +281,10 @@ class MulticolourGuiTests(unittest.TestCase):
                     root.update_idletasks()
                     self.assertEqual(controls_canvas.yview()[0], 0)
                     look.set('Perceptual photo (experimental)')
+                    algorithm = next(w for w in combos if 'Sub-cell (experimental)' in w['values'])
+                    self.assertEqual(algorithm.get(), 'Existing')
+                    self.assertEqual(str(algorithm['state']), 'readonly')
+                    algorithm.set('Sub-cell (experimental)')
                     self.assertEqual(str(next(w for w in combos if 'Weighted RGB' in w['values'])['state']), 'readonly')
                     checks['Mark detail region on preview'].invoke()
                     buttons['Update preview'].invoke()
@@ -302,12 +306,15 @@ class MulticolourGuiTests(unittest.TestCase):
 
                 def perceptual_exported():
                     self.assertIsNotNone(exports[-1][1]['photo_options'].focus_box)
+                    self.assertEqual(exports[-1][1]['photo_options'].palette_algorithm, 'subcell')
                     archive = next(output.glob('*perceptual*developer.zip'))
                     with zipfile.ZipFile(archive) as pack:
                         settings = json.loads(pack.read('manifest.json'))['conversion']
                         self.assertEqual(settings['portrait_preset'], 'perceptual')
                         self.assertIsNotNone(settings['photo_options']['focus_box'])
+                        self.assertEqual(settings['photo_options']['palette_algorithm'], 'subcell')
                     mode.set('Colour')
+                    self.assertEqual(str(next(w for w in combos if 'Sub-cell (experimental)' in w['values'])['state']), 'disabled')
                     metric = next(w for w in combos if 'Weighted RGB' in w['values'])
                     self.assertEqual(str(metric['state']), 'disabled')
                     display.set('Gigascreen (128K)')

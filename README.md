@@ -81,6 +81,12 @@ matching, edge-aware diffusion, noise/detail controls, manual feature weighting
 and neighbouring-cell optimisation. Existing manual looks retain their output.
 See [controls and local benchmarking](PHOTOGRAPHIC.md).
 
+For the optional sub-cell palette experiment, untick **Automatic image settings**,
+choose **Portrait > Perceptual photo (experimental)**, then set **Palette algorithm**
+to **Sub-cell (experimental)**. **Existing** remains the default and is available
+in the same selector. Both choices work with Standard and Raster Multicolour;
+preview and export use the selected algorithm. Auto update preview is unchanged.
+
 ## Multicolour display mode
 
 Powered by **NIRVANA+ by Einar Saukas**. A timed Z80 viewer changes attribute values
