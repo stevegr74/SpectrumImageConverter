@@ -31,6 +31,8 @@ def main(argv=None, api=None):
     parser.add_argument('--strength', type=float, help='Dithering strength, 0.0 to 1.5')
     parser.add_argument('--crop-box', nargs=4, type=int, metavar=('LEFT','TOP','RIGHT','BOTTOM'), help='Crop rectangle in source image pixels')
     parser.add_argument('--photo-metric', choices=('lab', 'rgb'))
+    parser.add_argument('--photo-algorithm', choices=('existing', 'subcell'),
+                        help='Perceptual palette selection (default: existing; subcell is experimental)')
     parser.add_argument('--photo-no-edge', action='store_true')
     parser.add_argument('--photo-no-denoise', action='store_true')
     parser.add_argument('--photo-detail', type=float)
@@ -40,7 +42,7 @@ def main(argv=None, api=None):
                         help='Detail region in 256x192 output coordinates, for the perceptual look')
     parser.add_argument('--gigascreen-flicker', type=float, help='Gigascreen temporal penalty, 0..1 (default .06)')
     args = parser.parse_args(argv)
-    manual_settings=any(value is not None for value in (args.mode,args.portrait_preset,args.fit,args.contrast,args.dither,args.strength,args.photo_metric,args.photo_detail,args.focus_box,args.gigascreen_flicker)) or any((args.no_dither,args.photo_no_edge,args.photo_no_denoise,args.photo_no_neighbours,args.photo_linear_light))
+    manual_settings=any(value is not None for value in (args.mode,args.portrait_preset,args.fit,args.contrast,args.dither,args.strength,args.photo_metric,args.photo_algorithm,args.photo_detail,args.focus_box,args.gigascreen_flicker)) or any((args.no_dither,args.photo_no_edge,args.photo_no_denoise,args.photo_no_neighbours,args.photo_linear_light))
     automatic=not manual_settings if args.automatic is None else args.automatic
     if automatic and manual_settings:
         parser.error('--automatic chooses the look and adjustments; use --manual for explicit settings')
@@ -59,7 +61,7 @@ def main(argv=None, api=None):
                 gigascreen_options = api.GigascreenOptions(.06 if args.gigascreen_flicker is None else args.gigascreen_flicker)
         except ValueError as exc:
             parser.error(str(exc))
-    has_photo_options = (args.photo_metric is not None or args.photo_no_edge or args.photo_no_denoise
+    has_photo_options = (args.photo_metric is not None or args.photo_algorithm is not None or args.photo_no_edge or args.photo_no_denoise
                          or args.photo_detail is not None or args.photo_no_neighbours
                          or args.photo_linear_light or args.focus_box is not None)
     perceptual = chosen_mode == 'portrait' and chosen_look == 'perceptual'
@@ -72,7 +74,8 @@ def main(argv=None, api=None):
                 edge_aware=not args.photo_no_edge, denoise=not args.photo_no_denoise,
                 detail=.6 if args.photo_detail is None else args.photo_detail,
                 neighbourhood=not args.photo_no_neighbours, linear_light=args.photo_linear_light,
-                focus_box=tuple(args.focus_box) if args.focus_box is not None else None)
+                focus_box=tuple(args.focus_box) if args.focus_box is not None else None,
+                palette_algorithm=args.photo_algorithm or 'existing')
         except ValueError as exc:
             parser.error(str(exc))
     if not args.images:

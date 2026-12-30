@@ -59,6 +59,8 @@ def convert(path, outdir=None, mode=None, fit=None, contrast=1.0,
         stem = source.stem + ('_automatic' if automatic else '_' + variant)
         if not automatic and variant == 'portrait' and portrait_preset != 'photo':
             stem += '_' + portrait_preset
+            if portrait_preset == 'perceptual' and im.info['_photo_options'].palette_algorithm == 'subcell':
+                stem += '_subcell'
         chosen = portrait_preset
         fallback = (render_prepared(im, variant, method, strength, chosen)
                     if exporter.needs_fallback else None)

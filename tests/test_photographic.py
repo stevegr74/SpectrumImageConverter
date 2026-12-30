@@ -11,7 +11,7 @@ from PIL import Image
 import spectrum_converter as converter
 from processing.photo import PhotoOptions, prepare_photo
 from processing.perceptual import rgb_to_lab, delta_e_2000, linear_channel, srgb_channel
-from strategies.photographic import render_photographic
+from strategies.photographic import render_photographic, candidates, subcell_candidates, palette_pairs
 from tests.synthetic import synthetic_image
 
 
@@ -34,11 +34,24 @@ class PhotographicTests(unittest.TestCase):
             self.assertAlmostEqual(srgb_channel(linear_channel(value)), value, places=10)
 
     def test_settings_validation(self):
-        for kwargs in ({'metric':'xyz'}, {'detail':float('nan')}, {'detail':3},
+        for kwargs in ({'metric':'xyz'}, {'palette_algorithm':'unknown'}, {'detail':float('nan')}, {'detail':3},
                        {'focus_box':(10,10,2,2)}, {'focus_box':(-1,0,10,10)}):
             with self.assertRaises(ValueError):
                 PhotoOptions(**kwargs)
         self.assertEqual(PhotoOptions(focus_box=[1,2,20,30]).focus_box, (1,2,20,30))
+        self.assertEqual(PhotoOptions().palette_algorithm, 'existing')
+
+    def test_subcell_matches_original_raster_experiment(self):
+        colours = tuple((40+x*23, 25+y*70+x*8, 15+x*9) for y in range(2) for x in range(8))
+        pool, mean = candidates(colours, 'lab', False, False)
+        patches = [rgb_to_lab(tuple(round(sum(colours[i][k] for i in group)/4) for k in range(3)))
+                   for group in ((0,1,8,9),(2,3,10,11),(4,5,12,13),(6,7,14,15))]
+        expected = []
+        for _, index in pool:
+            mixes = palette_pairs(False)[index][4]
+            cost = sum(min(delta_e_2000(lab,m[1])**2 for m in mixes) for lab in patches)/4
+            expected.append((cost,index))
+        self.assertEqual(subcell_candidates(colours,'lab',False,False), (tuple(sorted(expected)),mean))
 
     def test_preprocessing_is_reversible_and_masked(self):
         image = synthetic_image().resize((256,192))
@@ -56,7 +69,9 @@ class PhotographicTests(unittest.TestCase):
         baseline = PhotoOptions()
         options = [baseline, replace(baseline, metric='rgb'), replace(baseline, edge_aware=False),
                    replace(baseline, denoise=False, detail=0), replace(baseline, neighbourhood=False),
-                   replace(baseline, focus_box=(60,30,180,150)), replace(baseline, linear_light=True)]
+                   replace(baseline, focus_box=(60,30,180,150)), replace(baseline, linear_light=True),
+                   replace(baseline, palette_algorithm='subcell'),
+                   replace(baseline, palette_algorithm='subcell', metric='rgb')]
         hashes = set()
         for display in ('standard', 'multicolour'):
             for settings in options:
@@ -79,7 +94,7 @@ class PhotographicTests(unittest.TestCase):
         self.assertGreater(len(hashes), 6)
 
     def test_preview_export_settings_and_pack_agree(self):
-        settings = PhotoOptions(focus_box=(50,30,180,140), linear_light=True)
+        settings = PhotoOptions(focus_box=(50,30,180,140), linear_light=True, palette_algorithm='subcell')
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             source = folder/'synthetic.png'
@@ -89,10 +104,12 @@ class PhotographicTests(unittest.TestCase):
             data, preview = converter.convert_portrait(prepared,'perceptual','multicolour')
             files = converter.convert(source, folder/'exports', mode='portrait', portrait_preset='perceptual',
                                        display_mode='multicolour', machine='128k', photo_options=settings)
+            self.assertTrue(all('_perceptual_subcell_' in path.name for path in files))
             with zipfile.ZipFile(next(p for p in files if p.suffix=='.zip')) as archive:
                 manifest = json.loads(archive.read('manifest.json'))
                 self.assertEqual(manifest['conversion']['photo_options']['focus_box'], list(settings.focus_box))
                 self.assertTrue(manifest['conversion']['photo_options']['linear_light'])
+                self.assertEqual(manifest['conversion']['photo_options']['palette_algorithm'], 'subcell')
                 self.assertEqual(archive.read('bitmap.bin')+archive.read('attributes.bin'), data)
             with Image.open(next(p for p in files if p.name.endswith('_preview.png') and '_fallback_' not in p.name)) as exported:
                 self.assertEqual(exported.resize((256,192),Image.Resampling.NEAREST).tobytes(), preview.tobytes())
@@ -101,3 +118,14 @@ class PhotographicTests(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as failure:
             converter.main(['--photo-no-edge', 'unused.png'])
         self.assertEqual(failure.exception.code, 2)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as failure:
+            converter.main(['--photo-algorithm', 'subcell', 'unused.png'])
+        self.assertEqual(failure.exception.code, 2)
+
+    def test_cli_passes_selected_palette_algorithm(self):
+        from unittest.mock import patch
+        with patch.object(converter, 'convert', return_value=[]) as export:
+            self.assertEqual(converter.main(['unused.png', '--mode', 'portrait',
+                '--portrait-preset', 'perceptual', '--photo-algorithm', 'subcell']), 0)
+        self.assertEqual(export.call_args.kwargs['photo_options'].palette_algorithm, 'subcell')
+        self.assertFalse(export.call_args.kwargs['automatic'])

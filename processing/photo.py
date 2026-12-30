@@ -13,8 +13,11 @@ class PhotoOptions:
     neighbourhood: bool = True
     linear_light: bool = False
     focus_box: tuple | None = None
+    palette_algorithm: str = 'existing'
 
     def __post_init__(self):
+        if self.palette_algorithm not in ('existing', 'subcell'):
+            raise ValueError('Photo palette algorithm must be existing or subcell')
         if self.metric not in ('lab', 'rgb'):
             raise ValueError('Photo metric must be lab or rgb')
         if not isfinite(self.detail) or not 0 <= self.detail <= 2:
